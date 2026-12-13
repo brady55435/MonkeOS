@@ -1,0 +1,190 @@
+﻿using TMPro;
+using UnityEngine;
+
+namespace WhoIsTalking
+{
+    public class TalkingIndicator : MonoBehaviour
+    {
+        private VRRig _rig;
+        private GorillaSpeakerLoudness _loudness;
+        private TextMeshPro _label;
+        private GameObject _speakerIconObj;
+        private SpriteRenderer _speakerRenderer;
+
+        private static Sprite _speakerSprite;
+
+        public void Initialize(VRRig rig)
+        {
+            _rig = rig;
+            _loudness = rig.GetComponentInChildren<GorillaSpeakerLoudness>(true);
+
+            var textObj = new GameObject("NameLabel");
+            textObj.transform.SetParent(transform, false);
+            textObj.transform.localScale = Vector3.one * 0.35f;
+
+            _label = textObj.AddComponent<TextMeshPro>();
+            _label.alignment = TextAlignmentOptions.Center;
+            _label.fontSize = 2.6f;
+            _label.textWrappingMode = TextWrappingModes.NoWrap;
+            _label.richText = true;
+            _label.outlineWidth = 0.42f;
+            _label.outlineColor = Color.black;
+            if (_label.fontMaterial != null)
+            {
+                _label.fontMaterial.EnableKeyword("OUTLINE_ON");
+                _label.fontMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.42f);
+                _label.fontMaterial.SetColor(ShaderUtilities.ID_OutlineColor, Color.black);
+                _label.fontMaterial.EnableKeyword("UNDERLAY_ON");
+                _label.fontMaterial.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0, 0, 0, 0.9f));
+                _label.fontMaterial.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.4f);
+            }
+
+            if (_speakerSprite == null)
+            {
+                _speakerSprite = CreateSpeakerSprite();
+            }
+
+            _speakerIconObj = new GameObject("SpeakerIcon");
+            _speakerIconObj.transform.SetParent(transform, false);
+            _speakerIconObj.transform.localPosition = new Vector3(0f, 0.26f, 0f);
+            _speakerIconObj.transform.localScale = Vector3.one * 0.16f;
+
+            _speakerRenderer = _speakerIconObj.AddComponent<SpriteRenderer>();
+            _speakerRenderer.sprite = _speakerSprite;
+            _speakerRenderer.color = Color.white;
+            _speakerIconObj.SetActive(false);
+        }
+
+        private void LateUpdate()
+        {
+            if (_rig == null || !_rig.gameObject.activeInHierarchy)
+            {
+                if (_label != null) _label.enabled = false;
+                if (_speakerIconObj != null) _speakerIconObj.SetActive(false);
+                return;
+            }
+
+            if (_label != null && !_label.enabled) _label.enabled = true;
+
+            float rigScale = _rig.scaleFactor > 0.01f ? _rig.scaleFactor : 1f;
+            transform.localScale = Vector3.one * rigScale;
+
+            Transform head = _rig.headMesh != null ? _rig.headMesh.transform : _rig.transform;
+            transform.position = head.position + Vector3.up * (0.62f * rigScale);
+
+            Camera cam = Camera.current != null ? Camera.current : Camera.main;
+            if (cam != null)
+            {
+                transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+            }
+
+            string playerName = _rig.playerNameVisible;
+            if (string.IsNullOrEmpty(playerName))
+            {
+                playerName = _rig.Creator?.NickName ?? "Gorilla";
+            }
+
+            Color rigColor = _rig.playerColor;
+            if (rigColor.maxColorComponent < 0.25f)
+            {
+                rigColor = Color.Lerp(rigColor, Color.white, 0.35f);
+            }
+            string hexColor = ColorUtility.ToHtmlStringRGB(rigColor);
+
+            bool isSteam = _rig.IsItemAllowed("S. FIRST LOGIN");
+            string steamTag = isSteam ? " <color=#66CCFF>(steam)</color>" : "";
+
+            _label.text = $"<color=#{hexColor}>{playerName}</color>{steamTag}";
+
+            if (_loudness == null)
+            {
+                _loudness = _rig.GetComponentInChildren<GorillaSpeakerLoudness>(true);
+            }
+
+            bool isTalking = false;
+            if (_loudness != null)
+            {
+                isTalking = _loudness.IsSpeaking || _loudness.Loudness > 0.01f;
+            }
+
+            if (_speakerIconObj != null)
+            {
+                _speakerIconObj.SetActive(isTalking);
+                if (isTalking && _speakerRenderer != null)
+                {
+                    _speakerRenderer.color = Color.white;
+                }
+            }
+        }
+
+        private static Sprite CreateSpeakerSprite()
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var clear = new Color(0, 0, 0, 0);
+            var pixels = new Color[size * size];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = clear;
+
+            void SetPx(int x, int y)
+            {
+                if (x >= 0 && x < size && y >= 0 && y < size)
+                    pixels[y * size + x] = Color.white;
+            }
+
+            for (int x = 10; x <= 20; x++)
+                for (int y = 24; y <= 40; y++)
+                    SetPx(x, y);
+
+            for (int x = 21; x <= 34; x++)
+            {
+                float t = (x - 21f) / 13f;
+                int halfH = Mathf.RoundToInt(Mathf.Lerp(8f, 20f, t));
+                for (int y = 32 - halfH; y <= 32 + halfH; y++)
+                    SetPx(x, y);
+            }
+
+            float[] radii = [10f, 18f];
+            foreach (float r in radii)
+            {
+                for (float deg = -48f; deg <= 48f; deg += 1.5f)
+                {
+                    float rad = deg * Mathf.Deg2Rad;
+                    int cx = Mathf.RoundToInt(36f + Mathf.Cos(rad) * r);
+                    int cy = Mathf.RoundToInt(32f + Mathf.Sin(rad) * r);
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            SetPx(cx + dx, cy + dy);
+                }
+            }
+
+            var outlined = (Color[])pixels.Clone();
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    if (pixels[y * size + x].a > 0.5f) continue;
+                    bool nearWhite = false;
+                    for (int dy = -4; dy <= 4 && !nearWhite; dy++)
+                    {
+                        for (int dx = -4; dx <= 4; dx++)
+                        {
+                            int nx = x + dx, ny = y + dy;
+                            if (nx >= 0 && nx < size && ny >= 0 && ny < size && pixels[ny * size + nx].a > 0.5f)
+                            {
+                                nearWhite = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (nearWhite) outlined[y * size + x] = Color.black;
+                }
+            }
+
+            tex.SetPixels(outlined);
+            tex.filterMode = FilterMode.Point;
+            tex.Apply();
+
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+    }
+}
