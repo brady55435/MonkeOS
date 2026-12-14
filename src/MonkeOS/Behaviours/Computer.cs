@@ -75,6 +75,12 @@ namespace GorillaComputer.Behaviours
 
             _modernModel = transform.Find("Model")?.gameObject;
             _modernScreen = transform.Find("Screen")?.gameObject;
+            if (_modernScreen != null)
+            {
+                var scaler = _modernScreen.GetComponent<CanvasScaler>() ?? _modernScreen.AddComponent<CanvasScaler>();
+                scaler.dynamicPixelsPerUnit = 6f;
+                _modernScreen.transform.position -= _modernScreen.transform.forward * 0.003f;
+            }
 
             transform.Find("Model/Stand").gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 262;
             transform.Find("Model/Display").gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 262;
