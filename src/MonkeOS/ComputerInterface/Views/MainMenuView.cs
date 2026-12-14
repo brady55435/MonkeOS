@@ -23,9 +23,9 @@ public class MainMenuView : ComputerView {
     internal int SelectedIndex => _selectionHandler.CurrentSelectionIndex;
 
     private readonly UIElementPageHandler<IComputerViewEntry> _pageHandler = new(EKeyboardButton.Left, EKeyboardButton.Right) {
-        Footer = "<color=#ffffff50>{0}{1}        <align=\"right\"><margin-right=2em>Page {2}/{3}</margin></align></color>",
-        NextMark = "▼",
-        PreviousMark = "▲",
+        Footer = "<color=#ffffff50><align=\"right\"><margin-right=2em>Page {2} / {3}</margin></align></color>",
+        NextMark = "",
+        PreviousMark = "",
         EntriesPerPage = 8
     };
     private readonly UISelectionHandler _selectionHandler = new(EKeyboardButton.Up, EKeyboardButton.Down, EKeyboardButton.Enter);
