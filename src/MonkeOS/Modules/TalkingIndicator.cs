@@ -1,4 +1,5 @@
-﻿using TMPro;
+﻿using Photon.Voice.PUN;
+using TMPro;
 using UnityEngine;
 
 namespace WhoIsTalking
@@ -7,9 +8,11 @@ namespace WhoIsTalking
     {
         private VRRig _rig;
         private GorillaSpeakerLoudness _loudness;
+        private PhotonVoiceView _voiceView;
         private TextMeshPro _label;
         private GameObject _speakerIconObj;
         private SpriteRenderer _speakerRenderer;
+        private float _smoothPulse = 0.16f;
 
         private static Sprite _speakerSprite;
 
@@ -100,19 +103,24 @@ namespace WhoIsTalking
             {
                 _loudness = _rig.GetComponentInChildren<GorillaSpeakerLoudness>(true);
             }
-
-            bool isTalking = false;
-            if (_loudness != null)
+            if (_voiceView == null)
             {
-                isTalking = _loudness.IsSpeaking || _loudness.Loudness > 0.01f;
+                _voiceView = _rig.GetComponentInChildren<PhotonVoiceView>(true);
             }
+
+            float loudnessVal = _loudness != null ? _loudness.Loudness : 0f;
+            bool isTalking = (_loudness != null && (_loudness.IsSpeaking || loudnessVal > 0.01f))
+                          || (_voiceView != null && _voiceView.IsSpeaking);
 
             if (_speakerIconObj != null)
             {
                 _speakerIconObj.SetActive(isTalking);
-                if (isTalking && _speakerRenderer != null)
+                if (isTalking)
                 {
-                    _speakerRenderer.color = Color.white;
+                    float targetScale = Mathf.Clamp(0.15f + loudnessVal * 0.35f, 0.15f, 0.25f);
+                    _smoothPulse = Mathf.Lerp(_smoothPulse, targetScale, Time.deltaTime * 14f);
+                    _speakerIconObj.transform.localScale = Vector3.one * _smoothPulse;
+                    if (_speakerRenderer != null) _speakerRenderer.color = Color.white;
                 }
             }
         }
