@@ -80,6 +80,22 @@ namespace GorillaComputer.Behaviours
                 var scaler = _modernScreen.GetComponent<CanvasScaler>() ?? _modernScreen.AddComponent<CanvasScaler>();
                 scaler.dynamicPixelsPerUnit = 6f;
                 _modernScreen.transform.position -= _modernScreen.transform.forward * 0.003f;
+
+                foreach (var t in _modernScreen.GetComponentsInChildren<Text>(true))
+                {
+                    if (t == null) continue;
+                    t.fontStyle = FontStyle.Bold;
+                    int bumpedSize = Mathf.Max(1, Mathf.RoundToInt(t.fontSize * 1.15f));
+                    t.fontSize = bumpedSize;
+                    if (t.resizeTextForBestFit && t.resizeTextMaxSize < bumpedSize)
+                        t.resizeTextMaxSize = bumpedSize;
+
+                    if (t.font != null && t.font.material != null && t.font.material.mainTexture != null)
+                    {
+                        t.font.material.mainTexture.filterMode = FilterMode.Bilinear;
+                        t.font.material.mainTexture.anisoLevel = 4;
+                    }
+                }
             }
 
             transform.Find("Model/Stand").gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 262;
