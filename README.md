@@ -1,4 +1,5 @@
-<img width="814" height="853" alt="MonkeOS Screenshot" src="https://github.com/user-attachments/assets/5a2ff6b4-6382-425f-8144-c15615171127" />
+<img width="1920" height="1080" alt="MonkeOS-v2 0 0-Banner" src="https://github.com/user-attachments/assets/19238e69-bb16-4c39-bae9-c16ea550bfcd" />
+
 
 # MonkeOS v2.0.0
 
