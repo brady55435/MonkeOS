@@ -3,8 +3,10 @@
   <Target Name="CopyToPlugins" AfterTargets="Build">
     <MakeDir Directories="$(PluginsPath)\MonkeOS" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(PluginsPath)\MonkeOS\$(TargetFileName)" />
+    <Copy SourceFiles="$(TargetDir)CustomCosmetics.dll" DestinationFiles="$(PluginsPath)\MonkeOS\CustomCosmetics.dll" Condition="Exists('$(TargetDir)CustomCosmetics.dll')" />
     <MakeDir Directories="$(MSBuildThisFileDirectory)..\..\dist" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(MSBuildThisFileDirectory)..\..\dist\$(TargetFileName)" />
-    <Message Text="Copied MonkeOS.dll to Plugins\MonkeOS and dist\" Importance="high" />
+    <Copy SourceFiles="$(TargetDir)CustomCosmetics.dll" DestinationFiles="$(MSBuildThisFileDirectory)..\..\dist\CustomCosmetics.dll" Condition="Exists('$(TargetDir)CustomCosmetics.dll')" />
+    <Message Text="Copied MonkeOS.dll and CustomCosmetics.dll to Plugins\MonkeOS and dist\" Importance="high" />
   </Target>
 </Project>

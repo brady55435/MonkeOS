@@ -25,7 +25,7 @@ An all-in-one Gorilla Tag PCVR BepInEx 5 mod suite packaged into a **single `.dl
 ### 4. Custom Cosmetics + In-Game Wardrobe `CUSTOM` Tab (`Cosmetics` Tab)
 - Drop `.holdable`, `.hat`, `.badge`, `.material`, or `.cmat` files into `BepInEx/plugins/MonkeOS/CustomCosmetics/`.
 - Automatically adds a **`CUSTOM`** section (`HOLD`, `HATS`, `BADGE`, `MAT`) to every in-game Gorilla Tag Wardrobe via `GorillaLibrary.Wardrobe`, complete with centered 3D previews on the wardrobe busts.
-- Embeds Wryser's `CustomCosmetics.dll` descriptor classes directly inside `MonkeOS.dll` so `.holdable` / `.hat` / `.badge` / `.material` AssetBundles load with zero missing scripts and no extra DLLs.
+- Ships `CustomCosmetics.dll` (Wryser's empty descriptor MonoBehaviours) side-by-side so `.holdable` / `.hat` / `.badge` / `.material` AssetBundles load with zero missing scripts.
 - **Networked over Photon** (compatible with both MonkeOS and Wryser CustomCosmetics property keys).
 - Press **`[3]`** on the `Cosmetics` computer screen to switch Holdable hands (`Both` / `Right` / `Left`).
 
@@ -52,7 +52,7 @@ An all-in-one Gorilla Tag PCVR BepInEx 5 mod suite packaged into a **single `.dl
 
 1. Install **BepInEx 5** into your Gorilla Tag folder.
 2. Install **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/latest)** (`GorillaLibrary.dll` and `GorillaLibrary.Wardrobe.dll`) into `Gorilla Tag/BepInEx/plugins/GorillaLibrary/`.
-3. Download **`MonkeOS.dll`** from Releases and place it in `Gorilla Tag/BepInEx/plugins/MonkeOS/MonkeOS.dll`.
+3. Download **`MonkeOS-v1.0.1.zip`** from Releases and extract `MonkeOS.dll` + `CustomCosmetics.dll` into `Gorilla Tag/BepInEx/plugins/MonkeOS/`.
 4. Launch Gorilla Tag!
    - Optional: Drop custom cosmetics into `BepInEx/plugins/MonkeOS/CustomCosmetics/` and custom maps into `BepInEx/plugins/MonkeOS/CustomMaps/`.
 
@@ -78,9 +78,9 @@ An all-in-one Gorilla Tag PCVR BepInEx 5 mod suite packaged into a **single `.dl
    ```powershell
    dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="D:\SteamLibrary\steamapps\common\Gorilla Tag"
    ```
-3. The compiled single-file **`MonkeOS.dll`** (with embedded `CustomCosmetics.dll` descriptors) will be created at:
-   - `dist/MonkeOS.dll`
-   - `$(GamePath)/BepInEx/plugins/MonkeOS/MonkeOS.dll`
+3. The compiled **`MonkeOS.dll`** and **`CustomCosmetics.dll`** will be created in:
+   - `dist/`
+   - `$(GamePath)/BepInEx/plugins/MonkeOS/`
 
 ---
 

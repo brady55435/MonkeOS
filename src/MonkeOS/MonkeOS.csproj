@@ -13,7 +13,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Content\terminalbundle" />
-    <EmbeddedResource Include="..\CustomCosmeticsDescriptors\bin\$(Configuration)\netstandard2.1\CustomCosmetics.dll" LogicalName="MonkeOS.Embedded.CustomCosmetics.dll" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,7 +34,7 @@
     <Reference Include="BepInEx.Harmony">
       <HintPath>$(BepInExAssemblyPath)\BepInEx.Harmony.dll</HintPath>
     </Reference>
-    <ProjectReference Include="..\CustomCosmeticsDescriptors\CustomCosmetics.csproj" Private="false" />
+    <ProjectReference Include="..\CustomCosmeticsDescriptors\CustomCosmetics.csproj" />
     <Reference Include="GorillaLibrary">
       <HintPath>$(PluginsPath)\GorillaLibrary\GorillaLibrary.dll</HintPath>
     </Reference>
