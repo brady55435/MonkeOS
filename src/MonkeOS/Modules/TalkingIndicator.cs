@@ -15,6 +15,33 @@ namespace WhoIsTalking
         private float _smoothPulse = 0.16f;
 
         private static Sprite _speakerSprite;
+        private static TMP_FontAsset _gtagFont;
+
+        private static TMP_FontAsset ResolveGtagFont(VRRig rig)
+        {
+            if (_gtagFont != null) return _gtagFont;
+
+            if (rig != null)
+            {
+                var rigTmp = rig.GetComponentInChildren<TMP_Text>(true);
+                if (rigTmp != null && rigTmp.font != null)
+                {
+                    _gtagFont = rigTmp.font;
+                    return _gtagFont;
+                }
+            }
+
+            foreach (var tmp in FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
+            {
+                if (tmp != null && tmp.font != null && tmp.font.name.IndexOf("Utopium", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _gtagFont = tmp.font;
+                    return _gtagFont;
+                }
+            }
+
+            return null;
+        }
 
         public void Initialize(VRRig rig)
         {
@@ -26,20 +53,23 @@ namespace WhoIsTalking
             textObj.transform.localScale = Vector3.one * 0.35f;
 
             _label = textObj.AddComponent<TextMeshPro>();
+            var gtagFont = ResolveGtagFont(rig);
+            if (gtagFont != null) _label.font = gtagFont;
             _label.alignment = TextAlignmentOptions.Center;
-            _label.fontSize = 2.6f;
+            _label.fontSize = 2.4f;
             _label.textWrappingMode = TextWrappingModes.NoWrap;
             _label.richText = true;
-            _label.outlineWidth = 0.42f;
+            _label.color = Color.white;
+            _label.outlineWidth = 0.22f;
             _label.outlineColor = Color.black;
             if (_label.fontMaterial != null)
             {
                 _label.fontMaterial.EnableKeyword("OUTLINE_ON");
-                _label.fontMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.42f);
+                _label.fontMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.22f);
                 _label.fontMaterial.SetColor(ShaderUtilities.ID_OutlineColor, Color.black);
                 _label.fontMaterial.EnableKeyword("UNDERLAY_ON");
-                _label.fontMaterial.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0, 0, 0, 0.9f));
-                _label.fontMaterial.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.4f);
+                _label.fontMaterial.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0, 0, 0, 0.85f));
+                _label.fontMaterial.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.15f);
             }
 
             if (_speakerSprite == null)
@@ -88,7 +118,11 @@ namespace WhoIsTalking
             }
 
             Color rigColor = _rig.playerColor;
-            if (rigColor.maxColorComponent < 0.25f)
+            if (rigColor.maxColorComponent < 0.35f)
+            {
+                rigColor = Color.Lerp(rigColor, Color.white, 0.78f);
+            }
+            else if (rigColor.maxColorComponent < 0.65f)
             {
                 rigColor = Color.Lerp(rigColor, Color.white, 0.35f);
             }
