@@ -1,0 +1,626 @@
+﻿using GorillaComputer.Tools;
+using GorillaComputer.Utilities;
+using GorillaNetworking;
+using GorillaTag;
+using HarmonyLib;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace GorillaComputer.Behaviours
+{
+    internal class Computer : MonoBehaviour
+    {
+
+        public Action OnPopRequest = null;
+
+        public Image Backdrop;
+
+        public GameObject StartupMenu, MainMenu;
+
+        public List<Text> FunctionLineText = [];
+
+        public Text Main, Summary, FunctionArrows, FunctionPage, StartupTimeHeader, StartupDateHeader, StartupLabel;
+
+        public GameObject ClassicMonitor;
+        public TextMeshProUGUI ClassicText;
+        private GameObject _modernModel;
+        private GameObject _modernScreen;
+        private static Texture2D _ciLogoTex;
+        private static TMP_FontAsset _cachedUtopiumFont;
+
+        private bool isSafeAccount;
+
+        private int? _currentSelectionIndex = null;
+        private float _textGlowValue = 0;
+
+        private float _lastAutoRefresh;
+
+        public void Awake()
+        {
+            isSafeAccount = PlayFabAuthenticator.instance.GetSafety();
+        }
+
+        public void OnEnable()
+        {
+            if (StartupMenu == null || MainMenu == null || Singleton<Main>.Instance == null) return;
+            ApplyLayoutMode(Singleton<Main>.Instance.IsClassicMode);
+            RevealStartup(Singleton<Main>.Instance.InStartupMenu);
+            if (!Singleton<Main>.Instance.InStartupMenu)
+            {
+                UpdateScreen();
+                UpdateNavigation();
+            }
+        }
+
+        public void OnDestroy()
+        {
+            OnPopRequest?.Invoke();
+        }
+
+        public void Initiate(Sprite sprite, bool startup)
+        {
+            Logging.Info($"Computer {gameObject.scene.name} initializing");
+            Initialize(sprite, startup);
+            Logging.Info("Initialized");
+        }
+
+        private void Initialize(Sprite sprite, bool startup)
+        {
+
+            _modernModel = transform.Find("Model")?.gameObject;
+            _modernScreen = transform.Find("Screen")?.gameObject;
+
+            transform.Find("Model/Stand").gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 262;
+            transform.Find("Model/Display").gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 262;
+            var modelScreen = transform.Find("Model/Screen");
+            if (modelScreen != null) modelScreen.gameObject.SetActive(false);
+
+            InitializeClassicMonitor();
+
+
+            Backdrop = transform.Find("Screen/Backdrop").GetComponent<Image>();
+
+            StartupMenu = Backdrop.transform.Find("Startup Menu").gameObject;
+            StartupMenu.SetActive(false);
+
+            StartupTimeHeader = StartupMenu.transform.Find("Time").GetComponent<Text>();
+            StartupDateHeader = StartupMenu.transform.Find("Day").GetComponent<Text>();
+            StartupLabel = StartupMenu.transform.Find("MainText").GetComponent<Text>();
+
+            MainMenu = Backdrop.transform.Find("Main Menu").gameObject;
+            MainMenu.SetActive(false);
+
+
+            var navigation = MainMenu.transform.Find("Navigation");
+
+            FunctionArrows = navigation.Find("FunctionArrow").GetComponent<Text>();
+            FunctionPage = navigation.Find("FunctionPageText").GetComponent<Text>();
+
+            FunctionLineText.Capacity = Constants.PageCapacity;
+
+            foreach (Transform child in navigation)
+            {
+                string name = child.name;
+                if (name.StartsWith("Function") && char.IsDigit(name.Last()))
+                {
+                    FunctionLineText.Add(child.GetComponent<Text>());
+                    continue;
+                }
+            }
+
+
+            var clientArea = MainMenu.transform.Find("Main");
+
+            Main = clientArea.Find("MainText").GetComponent<Text>();
+            Summary = clientArea.Find("SummaryText").GetComponent<Text>();
+
+
+
+            if (!startup)
+            {
+                UpdateScreen();
+                UpdateNavigation();
+            }
+
+            UpdateWallpaper(sprite);
+
+            RevealStartup(startup);
+            ApplyLayoutMode(Singleton<Main>.Instance != null && Singleton<Main>.Instance.IsClassicMode);
+
+            enabled = true;
+        }
+
+        private void InitializeClassicMonitor()
+        {
+            var main = Singleton<Main>.Instance;
+            if (main == null || main.ClassicMonitorPrefab == null) return;
+
+            GameObject classic = Instantiate(main.ClassicMonitorPrefab, transform, false);
+            classic.name = "ClassicCIMonitor";
+            classic.transform.localPosition = new Vector3(-2.6781f, 0.0756f, -0.4267f);
+            classic.transform.localEulerAngles = new Vector3(0f, 90f, 0f);
+            classic.transform.localScale = new Vector3(0.767f, 1.167f, 1.167f);
+
+            var jetBlack = new Color(0.015f, 0.015f, 0.018f, 1f);
+            var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+            var opaqueTexShader = Shader.Find("Unlit/Texture") ?? unlitShader;
+
+            MeshRenderer logoRenderer = null;
+            foreach (var mr in classic.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var origMats = mr.sharedMaterials;
+                var newMats = new Material[origMats.Length];
+                string objName = mr.gameObject.name.ToLowerInvariant();
+                for (int i = 0; i < origMats.Length; i++)
+                {
+                    Material origMat = origMats[i];
+                    string matName = origMat != null ? origMat.name.ToLowerInvariant() : "";
+                    bool isLogo = matName.Contains("log") || matName.Contains("logo")
+                        || objName == "text" || objName.Contains("logo") || objName.Contains("ci_logo");
+                    if (isLogo && logoRenderer == null)
+                        logoRenderer = mr;
+
+                    var mat = new Material(unlitShader);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", jetBlack);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", jetBlack);
+                    newMats[i] = mat;
+                }
+                mr.materials = newMats;
+            }
+
+            var classicCanvas = classic.GetComponentInChildren<Canvas>(true);
+            RectTransform classicCanvasRect = classicCanvas != null ? classicCanvas.GetComponent<RectTransform>() : null;
+            if (classicCanvas != null)
+            {
+                classicCanvas.gameObject.SetActive(true);
+
+                // Ensure full-screen dark RawImage background
+                var rawImg = classicCanvas.GetComponentInChildren<RawImage>(true);
+                if (rawImg != null)
+                {
+                    rawImg.color = new Color(0.05f, 0.05f, 0.05f, 1f);
+                    var bgRect = rawImg.rectTransform;
+                    bgRect.anchorMin = Vector2.zero;
+                    bgRect.anchorMax = Vector2.one;
+                    bgRect.pivot = new Vector2(0.5f, 0.5f);
+                    bgRect.offsetMin = Vector2.zero;
+                    bgRect.offsetMax = Vector2.zero;
+                }
+
+                // Configure crisp full-screen TextMeshProUGUI using Gorilla Tag's live Utopium font
+                ClassicText = classicCanvas.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (ClassicText == null)
+                {
+                    GameObject textObj = new("ClassicText", typeof(RectTransform));
+                    textObj.transform.SetParent(classicCanvas.transform, false);
+                    ClassicText = textObj.AddComponent<TextMeshProUGUI>();
+                }
+
+                var utopium = GetUtopiumFont();
+                if (utopium != null)
+                    ClassicText.font = utopium;
+
+                var textRect = ClassicText.rectTransform;
+                textRect.anchorMin = new Vector2(0.03f, 0.03f);
+                textRect.anchorMax = new Vector2(0.97f, 0.97f);
+                textRect.pivot = new Vector2(0.5f, 0.5f);
+                textRect.offsetMin = Vector2.zero;
+                textRect.offsetMax = Vector2.zero;
+                ClassicText.richText = true;
+                ClassicText.color = Color.white;
+                ClassicText.alignment = TextAlignmentOptions.TopLeft;
+                ClassicText.enableWordWrapping = true;
+                ClassicText.overflowMode = TextOverflowModes.Truncate;
+                if (ClassicText.fontSize <= 0f || ClassicText.fontSize > 60f)
+                    ClassicText.fontSize = 24f;
+            }
+
+            // Spawn flat MonkeOS_CILogoQuad with clean 0..1 UVs and centered bold white CI-only badge
+            if (logoRenderer != null && classicCanvasRect != null)
+            {
+                Bounds b = logoRenderer.bounds;
+                Vector3 fwd = classicCanvasRect.forward;
+                Vector3 right = classicCanvasRect.right;
+                Vector3 up = classicCanvasRect.up;
+
+                float halfDepth = Mathf.Abs(fwd.x) * b.extents.x + Mathf.Abs(fwd.y) * b.extents.y + Mathf.Abs(fwd.z) * b.extents.z;
+                float badgeW = 2f * (Mathf.Abs(right.x) * b.extents.x + Mathf.Abs(right.y) * b.extents.y + Mathf.Abs(right.z) * b.extents.z);
+                float badgeH = 2f * (Mathf.Abs(up.x) * b.extents.x + Mathf.Abs(up.y) * b.extents.y + Mathf.Abs(up.z) * b.extents.z);
+
+                const float logoAspect = 128f / 48f;
+                float quadW = badgeW * 0.92f;
+                float quadH = quadW / logoAspect;
+                if (quadH > badgeH * 0.92f)
+                {
+                    quadH = badgeH * 0.92f;
+                    quadW = quadH * logoAspect;
+                }
+                quadW = Mathf.Max(quadW, 0.04f);
+                quadH = Mathf.Max(quadH, 0.015f);
+
+                GameObject logoQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                logoQuad.name = "MonkeOS_CILogoQuad";
+                Destroy(logoQuad.GetComponent<Collider>());
+
+                logoQuad.transform.position = b.center - fwd * (halfDepth + 0.002f);
+                logoQuad.transform.rotation = classicCanvasRect.rotation;
+                logoQuad.transform.localScale = new Vector3(quadW, quadH, 1f);
+                logoQuad.transform.SetParent(classic.transform, true);
+
+                Texture2D logoTex = GetOrCreateCILogoTexture(jetBlack);
+                var logoMat = new Material(opaqueTexShader);
+                if (logoMat.HasProperty("_MainTex")) logoMat.SetTexture("_MainTex", logoTex);
+                if (logoMat.HasProperty("_BaseMap")) logoMat.SetTexture("_BaseMap", logoTex);
+                if (logoMat.HasProperty("_Color")) logoMat.SetColor("_Color", Color.white);
+                if (logoMat.HasProperty("_BaseColor")) logoMat.SetColor("_BaseColor", Color.white);
+                logoQuad.GetComponent<MeshRenderer>().material = logoMat;
+            }
+
+            ClassicMonitor = classic;
+        }
+
+        private static TMP_FontAsset GetUtopiumFont()
+        {
+            if (_cachedUtopiumFont != null) return _cachedUtopiumFont;
+            foreach (var f in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
+            {
+                if (f != null && f.name.IndexOf("Utopium", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _cachedUtopiumFont = f;
+                    return _cachedUtopiumFont;
+                }
+            }
+            return null;
+        }
+
+        private static Texture2D GetOrCreateCILogoTexture(Color bg)
+        {
+            if (_ciLogoTex != null) return _ciLogoTex;
+
+            const int w = 128;
+            const int h = 48;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            Color[] pixels = new Color[w * h];
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i] = bg;
+
+            void FillRect(int x0, int y0, int x1, int y1, Color c)
+            {
+                for (int y = y0; y <= y1; y++)
+                {
+                    if (y < 0 || y >= h) continue;
+                    int row = y * w;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        if (x >= 0 && x < w) pixels[row + x] = c;
+                    }
+                }
+            }
+
+            // Centered bold pixel letter 'C' (x: 38..61, y: 10..37)
+            FillRect(38, 10, 42, 37, Color.white);
+            FillRect(38, 33, 61, 37, Color.white);
+            FillRect(38, 10, 61, 14, Color.white);
+
+            // Centered bold pixel letter 'I' (x: 72..89, y: 10..37)
+            FillRect(72, 33, 89, 37, Color.white);
+            FillRect(78, 10, 83, 37, Color.white);
+            FillRect(72, 10, 89, 14, Color.white);
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            _ciLogoTex = tex;
+            return _ciLogoTex;
+        }
+
+        public void ApplyLayoutMode(bool classic)
+        {
+            bool useClassic = classic && ClassicMonitor != null;
+            if (_modernModel != null) _modernModel.SetActive(!useClassic);
+            if (_modernScreen != null) _modernScreen.SetActive(!useClassic);
+            if (ClassicMonitor != null) ClassicMonitor.SetActive(useClassic);
+
+            if (useClassic)
+            {
+                RenderClassicScreen();
+            }
+            else if (Singleton<Main>.Instance != null && !Singleton<Main>.Instance.InStartupMenu)
+            {
+                UpdateScreen();
+                UpdateNavigation();
+            }
+        }
+
+        public void Update()
+        {
+            if (GTAppState.isQuitting) return;
+
+            if (Singleton<Main>.Instance.InStartupMenu)
+            {
+                UpdateStartupMenu();
+            }
+            else
+            {
+                UpdateMainMenu();
+            }
+        }
+
+        private void UpdateStartupMenu()
+        {
+            DateTime now = DateTime.Now;
+
+            StartupTimeHeader.text = now.ToString("hh:mm");
+            StartupDateHeader.text = now.ToString("dddd, MMMM d");
+
+            NetworkRegionInfo[] regionData = (NetworkRegionInfo[])AccessTools.Field(typeof(NetworkSystemPUN), "regionData").GetValue(NetworkSystem.Instance);
+
+            int recentUserBans = (int)AccessTools.Field(typeof(GorillaNetworking.GorillaComputer), "usersBanned").GetValue(ComputerUtils.Computer);
+
+            int globalPlayerCount = regionData == null || regionData.Length == 0 ? 0 : regionData.Select(rd => rd.playersInRegion).Sum();
+
+            StartupLabel.text = $"Players Online: {globalPlayerCount:n0} - Recent Bans: {recentUserBans:n0}{(isSafeAccount ? "\n<color=red>Managed Account: Some settings may be disabled</color>" : "")}";
+
+            if (Singleton<Main>.Instance != null && Singleton<Main>.Instance.IsClassicMode && ClassicText != null)
+            {
+                RenderClassicScreen();
+            }
+        }
+
+        private void UpdateMainMenu()
+        {
+            if (_currentSelectionIndex.HasValue && _textGlowValue > 0)
+            {
+                FunctionLineText[_currentSelectionIndex.Value % Constants.PageCapacity].GetComponent<Outline>().effectColor = new Color(1f, 1f, 1f, _textGlowValue * 0.25f);
+                _textGlowValue = Mathf.MoveTowards(_textGlowValue, 0f, 3f * Time.deltaTime);
+            }
+
+            if (Time.realtimeSinceStartup > _lastAutoRefresh + 1f)
+            {
+                UpdateScreen(null);
+            }
+
+        }
+
+        public void RevealStartup(bool startup)
+        {
+            Logging.Info($"RevealStartup ({startup})");
+
+            Singleton<Main>.Instance.InStartupMenu = startup;
+            ActivateMenuObjects(startup);
+        }
+
+        public void UpdateWallpaper(Sprite sprite)
+        {
+            if (sprite == null)
+            {
+                Logging.Error("Null wallpaper sprite");
+                return;
+            }
+
+            Backdrop.sprite = sprite;
+        }
+
+        public void ActivateMenuObjects(bool useStartupMenu)
+        {
+            StartupMenu.SetActive(useStartupMenu);
+            MainMenu.SetActive(!useStartupMenu);
+        }
+
+        public void UpdateScreen(string content = null)
+        {
+            var main = Singleton<Main>.Instance;
+            if (main != null && main.IsClassicMode)
+            {
+                _lastAutoRefresh = Time.realtimeSinceStartup;
+                RenderClassicScreen(content);
+                return;
+            }
+
+            if (StartupMenu.activeSelf) return;
+
+            _lastAutoRefresh = Time.realtimeSinceStartup;
+
+            var functionOverride = main.ScreenOverride;
+
+            if (functionOverride != null)
+            {
+                Logging.Info("Database.FunctionOverride");
+
+                Main.text = functionOverride.Content;
+                Summary.text = $"{functionOverride.Title} - {functionOverride.Summary}";
+
+                return;
+            }
+
+            var function = main.ActiveScreen;
+            if (function == null) return;
+
+            Main.text = content ?? function.GetContent();
+            Summary.text = $"{function.Title} - {function.Summary}";
+        }
+
+        private void RenderClassicScreen(string contentOverride = null)
+        {
+            if (ClassicText == null) return;
+            var main = Singleton<Main>.Instance;
+            if (main == null) return;
+
+            string bar = "<color=#ffffff25>" + new string('-', 44) + "</color>";
+            var sb = new StringBuilder();
+
+            if (main.ScreenOverride != null)
+            {
+                sb.AppendLine("<align=\"center\">" + bar);
+                sb.AppendLine($"<color=#ed6540>{main.ScreenOverride.Title}</color>");
+                sb.AppendLine(bar + "</align>");
+                sb.AppendLine(main.ScreenOverride.Summary);
+                sb.AppendLine();
+                sb.AppendLine(main.ScreenOverride.Content);
+                ClassicText.text = sb.ToString();
+                return;
+            }
+
+            if (main.InStartupMenu)
+            {
+                sb.AppendLine("<align=\"center\">" + bar);
+                sb.AppendLine($"<color=#ed6540>{Constants.Name}</color> - v{Constants.Version}");
+                sb.AppendLine("Classic CI Theme");
+                sb.AppendLine(bar + "</align>");
+                sb.AppendLine();
+                if (StartupLabel != null && !string.IsNullOrEmpty(StartupLabel.text))
+                    sb.AppendLine(StartupLabel.text);
+                sb.AppendLine();
+                sb.AppendLine("<color=#ffffff80>Press any key to continue...</color>");
+                ClassicText.text = sb.ToString();
+                return;
+            }
+
+            if (main.ClassicState == Behaviours.Main.ClassicMenuState.MainMenu)
+            {
+                var entries = main.GetClassicMainEntries();
+                int totalPages = Mathf.Max(1, Mathf.CeilToInt(entries.Count / (float)Constants.PageCapacity));
+                int sel = Mathf.Clamp(main.ClassicMenuIndex, 0, Mathf.Max(0, entries.Count - 1));
+                int page = sel / Constants.PageCapacity;
+                int start = page * Constants.PageCapacity;
+                int end = Mathf.Min(entries.Count, start + Constants.PageCapacity);
+
+                sb.AppendLine("<align=\"center\">" + bar);
+                sb.AppendLine($"<color=#ed6540>{Constants.Name}</color> - v{Constants.Version}");
+                sb.AppendLine("Classic CI Theme");
+                sb.AppendLine(bar + "</align>");
+
+                for (int i = start; i < end; i++)
+                {
+                    string prefix = i == sel ? "<color=#ed6540>></color> " : "  ";
+                    sb.AppendLine(prefix + entries[i].Label);
+                }
+
+                for (int pad = end - start; pad < Constants.PageCapacity; pad++)
+                    sb.AppendLine();
+
+                sb.Append($"<color=#ffffff50><align=\"right\"><margin-right=2em>Page {page + 1} / {totalPages}</margin></align></color>");
+                ClassicText.text = sb.ToString();
+                return;
+            }
+
+            if (main.ClassicState == Behaviours.Main.ClassicMenuState.GameSettings)
+            {
+                var gsScreens = main.GetClassicGameSettingsScreens();
+                int totalPages = Mathf.Max(1, Mathf.CeilToInt(gsScreens.Count / (float)Constants.PageCapacity));
+                int sel = Mathf.Clamp(main.ClassicSubMenuIndex, 0, Mathf.Max(0, gsScreens.Count - 1));
+                int page = sel / Constants.PageCapacity;
+                int start = page * Constants.PageCapacity;
+                int end = Mathf.Min(gsScreens.Count, start + Constants.PageCapacity);
+
+                sb.AppendLine("<align=\"center\">" + bar);
+                sb.AppendLine("<color=#ed6540>Game Settings</color>");
+                sb.AppendLine("<color=#ffffff60>[ENTER] Open   [DELETE] Back</color>");
+                sb.AppendLine(bar + "</align>");
+
+                for (int i = start; i < end; i++)
+                {
+                    string prefix = i == sel ? "<color=#ed6540>></color> " : "  ";
+                    sb.AppendLine(prefix + gsScreens[i].Title);
+                }
+
+                for (int pad = end - start; pad < Constants.PageCapacity; pad++)
+                    sb.AppendLine();
+
+                sb.Append($"<color=#ffffff50><align=\"right\"><margin-right=2em>Page {page + 1} / {totalPages}</margin></align></color>");
+                ClassicText.text = sb.ToString();
+                return;
+            }
+
+            // ClassicState == ActiveView
+            var active = main.ActiveScreen;
+            if (active == null) return;
+            sb.AppendLine("<align=\"center\">" + bar);
+            sb.AppendLine($"<color=#ed6540>{active.Title}</color>");
+            if (!string.IsNullOrEmpty(active.Summary))
+                sb.AppendLine($"<color=#ffffff70>{active.Summary}</color>");
+            sb.AppendLine(bar + "</align>");
+            sb.AppendLine(contentOverride ?? active.GetContent());
+            ClassicText.text = sb.ToString();
+        }
+
+        public void UpdateNavigation()
+        {
+            var main = Singleton<Main>.Instance;
+            if (main != null && main.IsClassicMode)
+            {
+                RenderClassicScreen();
+                return;
+            }
+
+            if (StartupMenu.activeSelf || main == null || !main.ActiveScreenIndex.HasValue) return;
+
+            if (Singleton<Main>.Instance.ScreenOverride != null)
+            {
+                FunctionLineText.ForEach(text => text.text = "");
+
+                FunctionPage.text = "";
+
+                FunctionArrows.enabled = false;
+
+                return;
+            }
+
+            IEnumerable<string> functionNames = Singleton<Main>.Instance.ScreenRegistry.Select(function => function.Title).Skip(Mathf.FloorToInt(Singleton<Main>.Instance.ActiveScreenIndex.Value / (float)Constants.PageCapacity) * Constants.PageCapacity).Take(Constants.PageCapacity);
+
+            int functionCount = functionNames.Count();
+
+            int currentSelectionIndex = Singleton<Main>.Instance.ActiveScreenIndex.Value % Constants.PageCapacity;
+
+            if (!_currentSelectionIndex.HasValue || _currentSelectionIndex.Value != Singleton<Main>.Instance.ActiveScreenIndex.Value)
+            {
+                _currentSelectionIndex = Singleton<Main>.Instance.ActiveScreenIndex.Value;
+                _textGlowValue = 1f;
+            }
+
+            for (int i = 0; i < Constants.PageCapacity; i++)
+            {
+                Text text = FunctionLineText.ElementAtOrDefault(i);
+
+                if (text == null)
+                {
+                    Logging.Warning($"Function text at position {i} is null");
+                    continue;
+                }
+
+                if (i >= functionCount)
+                {
+                    text.text = "";
+                    continue;
+                }
+
+                text.text = functionNames.ElementAt(i);
+
+                if (text != FunctionLineText[_currentSelectionIndex.Value % Constants.PageCapacity])
+                {
+                    text.GetComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0f);
+                    continue;
+                }
+
+                text.GetComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.25f);
+
+                FunctionArrows.enabled = true;
+                FunctionArrows.transform.localPosition = new Vector3(FunctionArrows.transform.localPosition.x, text.transform.localPosition.y + 0.280f, 0f);
+            }
+
+            FunctionPage.text = $"Page {Mathf.FloorToInt(Singleton<Main>.Instance.ActiveScreenIndex.Value / (float)Constants.PageCapacity) + 1}/{Mathf.CeilToInt(Singleton<Main>.Instance.ScreenRegistry.Count / (float)Constants.PageCapacity)}";
+        }
+    }
+}
