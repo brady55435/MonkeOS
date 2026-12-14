@@ -1,7 +1,7 @@
 <img width="814" height="853" alt="Screenshot 2026-12-13 163649" src="https://github.com/user-attachments/assets/5a2ff6b4-6382-425f-8144-c15615171127" />
 # MonkeOS
 
-An all-in-one Gorilla Tag PCVR BepInEx 5 mod suite packaged into a **single `.dll`** — combining a modern Gorilla Computer terminal, live MonkeForge in-game mod installer, networked Custom Cosmetics + in-game Wardrobe `CUSTOM` tab, Custom Maps loader, Modded Lobby integration, and WhoIsTalking player nametags & voice indicators.
+A Gorilla Tag PCVR mod built on **GorillaLibrary** that upgrades the in-game computer and brings together modded lobbies, an in-game MonkeForge mod browser, custom cosmetics in the wardrobes, custom maps, and floating nametags.
 
 > Built & tested for **Gorilla Tag (Unity 6)** with **BepInEx 5** and **GorillaLibrary**.
 
