@@ -23,9 +23,10 @@ namespace GorillaComputer.Behaviours
 
         public GameObject StartupMenu, MainMenu;
 
-        public List<Text> FunctionLineText = [];
+        public List<TextMeshProUGUI> FunctionLineText = [];
 
-        public Text Main, Summary, FunctionArrows, FunctionPage, StartupTimeHeader, StartupDateHeader, StartupLabel;
+        public TextMeshProUGUI Main, Summary, FunctionArrows, FunctionPage, StartupTimeHeader, StartupDateHeader, StartupLabel;
+        private Transform _functionArrowsRoot;
 
         public GameObject ClassicMonitor;
         public TextMeshProUGUI ClassicText;
@@ -33,6 +34,7 @@ namespace GorillaComputer.Behaviours
         private GameObject _modernScreen;
         private static Texture2D _ciLogoTex;
         private static TMP_FontAsset _cachedUtopiumFont;
+        private static readonly Color AccentOrange = new(0.929f, 0.396f, 0.251f, 1f);
 
         private bool isSafeAccount;
 
@@ -80,22 +82,6 @@ namespace GorillaComputer.Behaviours
                 var scaler = _modernScreen.GetComponent<CanvasScaler>() ?? _modernScreen.AddComponent<CanvasScaler>();
                 scaler.dynamicPixelsPerUnit = 6f;
                 _modernScreen.transform.position -= _modernScreen.transform.forward * 0.003f;
-
-                foreach (var t in _modernScreen.GetComponentsInChildren<Text>(true))
-                {
-                    if (t == null) continue;
-                    t.fontStyle = FontStyle.Bold;
-                    int bumpedSize = Mathf.Max(1, Mathf.RoundToInt(t.fontSize * 1.15f));
-                    t.fontSize = bumpedSize;
-                    if (t.resizeTextForBestFit && t.resizeTextMaxSize < bumpedSize)
-                        t.resizeTextMaxSize = bumpedSize;
-
-                    if (t.font != null && t.font.material != null && t.font.material.mainTexture != null)
-                    {
-                        t.font.material.mainTexture.filterMode = FilterMode.Bilinear;
-                        t.font.material.mainTexture.anisoLevel = 4;
-                    }
-                }
             }
 
             transform.Find("Model/Stand").gameObject.AddComponent<GorillaSurfaceOverride>().overrideIndex = 262;
@@ -105,24 +91,27 @@ namespace GorillaComputer.Behaviours
 
             InitializeClassicMonitor();
 
+            TMP_FontAsset utopiumFont = FindUtopiumFont();
 
             Backdrop = transform.Find("Screen/Backdrop").GetComponent<Image>();
 
             StartupMenu = Backdrop.transform.Find("Startup Menu").gameObject;
             StartupMenu.SetActive(false);
 
-            StartupTimeHeader = StartupMenu.transform.Find("Time").GetComponent<Text>();
-            StartupDateHeader = StartupMenu.transform.Find("Day").GetComponent<Text>();
-            StartupLabel = StartupMenu.transform.Find("MainText").GetComponent<Text>();
+            StartupTimeHeader = UpgradeToTMP(StartupMenu.transform.Find("Time").GetComponent<Text>(), utopiumFont);
+            StartupDateHeader = UpgradeToTMP(StartupMenu.transform.Find("Day").GetComponent<Text>(), utopiumFont);
+            StartupLabel = UpgradeToTMP(StartupMenu.transform.Find("MainText").GetComponent<Text>(), utopiumFont);
 
             MainMenu = Backdrop.transform.Find("Main Menu").gameObject;
             MainMenu.SetActive(false);
 
-
             var navigation = MainMenu.transform.Find("Navigation");
 
-            FunctionArrows = navigation.Find("FunctionArrow").GetComponent<Text>();
-            FunctionPage = navigation.Find("FunctionPageText").GetComponent<Text>();
+            var legacyArrow = navigation.Find("FunctionArrow").GetComponent<Text>();
+            _functionArrowsRoot = legacyArrow.transform;
+            FunctionArrows = UpgradeToTMP(legacyArrow, utopiumFont);
+            FunctionArrows.color = AccentOrange;
+            FunctionPage = UpgradeToTMP(navigation.Find("FunctionPageText").GetComponent<Text>(), utopiumFont);
 
             FunctionLineText.Capacity = Constants.PageCapacity;
 
@@ -131,16 +120,26 @@ namespace GorillaComputer.Behaviours
                 string name = child.name;
                 if (name.StartsWith("Function") && char.IsDigit(name.Last()))
                 {
-                    FunctionLineText.Add(child.GetComponent<Text>());
-                    continue;
+                    var legacyLine = child.GetComponent<Text>();
+                    if (legacyLine != null)
+                        FunctionLineText.Add(UpgradeToTMP(legacyLine, utopiumFont));
                 }
             }
 
-
             var clientArea = MainMenu.transform.Find("Main");
 
-            Main = clientArea.Find("MainText").GetComponent<Text>();
-            Summary = clientArea.Find("SummaryText").GetComponent<Text>();
+            Main = UpgradeToTMP(clientArea.Find("MainText").GetComponent<Text>(), utopiumFont);
+            Summary = UpgradeToTMP(clientArea.Find("SummaryText").GetComponent<Text>(), utopiumFont);
+
+            // Upgrade any remaining decorative legacy UI.Text labels under the Modern screen to crisp Utopium SDF
+            if (_modernScreen != null)
+            {
+                foreach (var remaining in _modernScreen.GetComponentsInChildren<Text>(true))
+                {
+                    if (remaining != null && remaining.enabled)
+                        UpgradeToTMP(remaining, utopiumFont);
+                }
+            }
 
 
 
@@ -226,7 +225,7 @@ namespace GorillaComputer.Behaviours
                     ClassicText = textObj.AddComponent<TextMeshProUGUI>();
                 }
 
-                var utopium = GetUtopiumFont();
+                var utopium = FindUtopiumFont();
                 if (utopium != null)
                     ClassicText.font = utopium;
 
@@ -289,7 +288,7 @@ namespace GorillaComputer.Behaviours
             ClassicMonitor = classic;
         }
 
-        private static TMP_FontAsset GetUtopiumFont()
+        private static TMP_FontAsset FindUtopiumFont()
         {
             if (_cachedUtopiumFont != null) return _cachedUtopiumFont;
             foreach (var f in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
@@ -301,6 +300,52 @@ namespace GorillaComputer.Behaviours
                 }
             }
             return null;
+        }
+
+        private static TextAlignmentOptions MapAlignment(TextAnchor anchor) => anchor switch
+        {
+            TextAnchor.UpperLeft => TextAlignmentOptions.TopLeft,
+            TextAnchor.UpperCenter => TextAlignmentOptions.Top,
+            TextAnchor.UpperRight => TextAlignmentOptions.TopRight,
+            TextAnchor.MiddleLeft => TextAlignmentOptions.Left,
+            TextAnchor.MiddleCenter => TextAlignmentOptions.Center,
+            TextAnchor.MiddleRight => TextAlignmentOptions.Right,
+            TextAnchor.LowerLeft => TextAlignmentOptions.BottomLeft,
+            TextAnchor.LowerCenter => TextAlignmentOptions.Bottom,
+            TextAnchor.LowerRight => TextAlignmentOptions.BottomRight,
+            _ => TextAlignmentOptions.TopLeft
+        };
+
+        private static TextMeshProUGUI UpgradeToTMP(Text legacyText, TMP_FontAsset font)
+        {
+            GameObject tmpObj = new($"{legacyText.name}_TMP", typeof(RectTransform));
+            tmpObj.transform.SetParent(legacyText.transform, false);
+
+            var rt = tmpObj.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var tmp = tmpObj.AddComponent<TextMeshProUGUI>();
+            if (font != null)
+            {
+                tmp.font = font;
+                if (font.material != null)
+                    tmp.fontSharedMaterial = font.material;
+            }
+            tmp.text = legacyText.text;
+            tmp.fontSize = legacyText.fontSize > 0 ? legacyText.fontSize : 24f;
+            tmp.color = legacyText.color;
+            tmp.alignment = MapAlignment(legacyText.alignment);
+            tmp.richText = true;
+            tmp.enableWordWrapping = true;
+            tmp.overflowMode = TextOverflowModes.Truncate;
+            tmp.raycastTarget = false;
+
+            legacyText.enabled = false;
+            return tmp;
         }
 
         private static Texture2D GetOrCreateCILogoTexture(Color bg)
@@ -405,7 +450,9 @@ namespace GorillaComputer.Behaviours
         {
             if (_currentSelectionIndex.HasValue && _textGlowValue > 0)
             {
-                FunctionLineText[_currentSelectionIndex.Value % Constants.PageCapacity].GetComponent<Outline>().effectColor = new Color(1f, 1f, 1f, _textGlowValue * 0.25f);
+                var sel = FunctionLineText.ElementAtOrDefault(_currentSelectionIndex.Value % Constants.PageCapacity);
+                if (sel != null)
+                    sel.color = Color.Lerp(AccentOrange, Color.white, _textGlowValue * 0.35f);
                 _textGlowValue = Mathf.MoveTowards(_textGlowValue, 0f, 3f * Time.deltaTime);
             }
 
@@ -413,7 +460,6 @@ namespace GorillaComputer.Behaviours
             {
                 UpdateScreen(null);
             }
-
         }
 
         public void RevealStartup(bool startup)
@@ -614,7 +660,7 @@ namespace GorillaComputer.Behaviours
 
             for (int i = 0; i < Constants.PageCapacity; i++)
             {
-                Text text = FunctionLineText.ElementAtOrDefault(i);
+                TextMeshProUGUI text = FunctionLineText.ElementAtOrDefault(i);
 
                 if (text == null)
                 {
@@ -625,6 +671,7 @@ namespace GorillaComputer.Behaviours
                 if (i >= functionCount)
                 {
                     text.text = "";
+                    text.color = Color.white;
                     continue;
                 }
 
@@ -632,14 +679,17 @@ namespace GorillaComputer.Behaviours
 
                 if (text != FunctionLineText[_currentSelectionIndex.Value % Constants.PageCapacity])
                 {
-                    text.GetComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0f);
+                    text.color = Color.white;
                     continue;
                 }
 
-                text.GetComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.25f);
+                text.color = AccentOrange;
 
                 FunctionArrows.enabled = true;
-                FunctionArrows.transform.localPosition = new Vector3(FunctionArrows.transform.localPosition.x, text.transform.localPosition.y + 0.280f, 0f);
+                if (_functionArrowsRoot != null && text.transform.parent != null)
+                {
+                    _functionArrowsRoot.localPosition = new Vector3(_functionArrowsRoot.localPosition.x, text.transform.parent.localPosition.y + 0.280f, 0f);
+                }
             }
 
             FunctionPage.text = $"Page {Mathf.FloorToInt(Singleton<Main>.Instance.ActiveScreenIndex.Value / (float)Constants.PageCapacity) + 1}/{Mathf.CeilToInt(Singleton<Main>.Instance.ScreenRegistry.Count / (float)Constants.PageCapacity)}";
