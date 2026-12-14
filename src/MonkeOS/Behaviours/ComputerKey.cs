@@ -1,6 +1,8 @@
 ﻿using GorillaComputer.Models;
 using GorillaNetworking;
 using System;
+using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 namespace GorillaComputer.Behaviours
@@ -22,9 +24,11 @@ namespace GorillaComputer.Behaviours
 
         public AudioClip ClickSound;
 
-        private MeshRenderer Renderer => GetComponent<MeshRenderer>();
-
         private BoxCollider Collider => GetComponent<BoxCollider>();
+
+        private readonly List<MeshRenderer> _keyRenderers = [];
+        private Material _unpressedMaterial;
+        private Material _pressedMaterial;
 
         private Vector3 centre;
 
@@ -35,12 +39,51 @@ namespace GorillaComputer.Behaviours
         private Color _baseColor = Color.white;
         private Color _pressedColor = new Color(0.715f, 0.7f, 0.7f);
 
+        private void CacheKeyRenderers()
+        {
+            if (_keyRenderers.Count > 0) return;
+            foreach (var mr in GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr == null) continue;
+                if (mr.GetComponent<TMP_Text>() != null || mr.GetComponent<TextMesh>() != null) continue;
+                _keyRenderers.Add(mr);
+            }
+        }
+
+        private static Material CreateSolidKeyMaterial(Color c)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Unlit/Color")
+                ?? Shader.Find("Sprites/Default");
+            var mat = new Material(shader);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            return mat;
+        }
+
+        private void ApplyMaterial(Material mat)
+        {
+            CacheKeyRenderers();
+            for (int i = 0; i < _keyRenderers.Count; i++)
+            {
+                if (_keyRenderers[i] != null)
+                    _keyRenderers[i].material = mat;
+            }
+        }
+
         private void ApplyColor(Color c)
         {
-            var r = Renderer;
-            if (r == null || r.material == null) return;
-            if (r.material.HasProperty("_Color")) r.material.color = c;
-            if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", c);
+            CacheKeyRenderers();
+            for (int i = 0; i < _keyRenderers.Count; i++)
+            {
+                var r = _keyRenderers[i];
+                if (r == null || r.material == null) continue;
+                if (r.material.HasProperty("_Color")) r.material.color = c;
+                if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", c);
+            }
         }
 
         public void SetKeyColor(Color baseColor)
@@ -48,7 +91,10 @@ namespace GorillaComputer.Behaviours
             _baseColor = baseColor;
             Color.RGBToHSV(baseColor, out float h, out float s, out float _);
             _pressedColor = Color.HSVToRGB(h, s, 0.6f);
-            ApplyColor(_baseColor);
+
+            _unpressedMaterial = CreateSolidKeyMaterial(_baseColor);
+            _pressedMaterial = CreateSolidKeyMaterial(_pressedColor);
+            ApplyMaterial(_unpressedMaterial);
         }
 
         public void Awake()
@@ -65,6 +111,7 @@ namespace GorillaComputer.Behaviours
 
             gameObject.layer = (int)UnityLayer.GorillaInteractable;
 
+            CacheKeyRenderers();
             ApplyColor(_baseColor);
 
             if (Collider != null)
@@ -102,13 +149,15 @@ namespace GorillaComputer.Behaviours
         {
             if (isBumped)
             {
-                ApplyColor(_pressedColor);
+                if (_pressedMaterial != null) ApplyMaterial(_pressedMaterial);
+                else ApplyColor(_pressedColor);
                 transform.localPosition = localPosition - Vector3.up * KeyBump;
                 if (Collider != null) Collider.center = centre - Vector3.forward * KeyBump / ColliderBump;
             }
             else
             {
-                ApplyColor(_baseColor);
+                if (_unpressedMaterial != null) ApplyMaterial(_unpressedMaterial);
+                else ApplyColor(_baseColor);
                 transform.localPosition = localPosition;
                 if (Collider != null) Collider.center = centre;
             }
