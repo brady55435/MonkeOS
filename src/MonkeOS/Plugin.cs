@@ -1,27 +1,35 @@
-﻿using BepInEx;
+﻿using System;
+using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
-using GorillaComputer.Behaviours;
+using ComputerInterface;
+using ComputerInterface.Loader;
 using HarmonyLib;
-using UnityEngine;
 using WhoIsTalking;
 
 namespace GorillaComputer
 {
     [BepInPlugin(Constants.GUID, Constants.Name, Constants.Version)]
     [BepInDependency("dev.gorillalibrary", BepInDependency.DependencyFlags.SoftDependency)]
-    internal class Plugin : BaseUnityPlugin
+    internal class Plugin : BaseUnityPlugin, IModLoader
     {
         public static ManualLogSource TiedLogger;
+
+        public string LoaderName => "BepInEx";
+        public string ModVersion => Info.Metadata.Version.ToString();
+        public Harmony Harmony { get; set; }
+        public Action<object> OnLogMessage => Logger.LogMessage;
+        public Action<object> OnLogWarning => Logger.LogWarning;
+        public Action<object> OnLogError => Logger.LogError;
+        public new ConfigFile Config => base.Config;
+
+        public void InitializeHarmony() => Harmony = Harmony.CreateAndPatchAll(GetType().Assembly, Constants.GUID);
 
         public void Awake()
         {
             TiedLogger = Logger;
-
             gameObject.AddComponent<WhoIsTalkingManager>();
-
-            GorillaTagger.OnPlayerSpawned(() => new GameObject(typeof(Main).FullName).AddComponent<Main>());
-            Harmony.CreateAndPatchAll(GetType().Assembly, Constants.GUID);
-
+            PluginCore.InitializeModLoader(this);
             Logger.LogInfo($"{Constants.Name} v{Constants.Version} loaded!");
         }
     }

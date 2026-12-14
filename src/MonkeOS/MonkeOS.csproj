@@ -5,19 +5,26 @@
     <AssemblyName>MonkeOS</AssemblyName>
     <RootNamespace>GorillaComputer</RootNamespace>
 	  <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);BEPINEX</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <None Remove="Content\terminalbundle" />
+    <None Remove="Content\CIBundle" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Content\terminalbundle" />
+    <EmbeddedResource Include="Content\ciassets" LogicalName="GorillaComputer.Content.ciassets" />
+    <EmbeddedResource Include="Content\CIBundle" LogicalName="ComputerInterface.Content.CIBundle" />
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="0Harmony">
       <HintPath>$(BepInExAssemblyPath)\0Harmony.dll</HintPath>
+    </Reference>
+    <Reference Include="AA.Mothership">
+      <HintPath>$(GameAssemblyPath)\AA.Mothership.dll</HintPath>
     </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>$(GameAssemblyPath)\Assembly-CSharp.dll</HintPath>

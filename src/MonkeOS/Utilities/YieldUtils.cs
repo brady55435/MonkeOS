@@ -12,14 +12,14 @@ namespace GorillaComputer.Utilities
         public static async Task YieldWebRequestAsync(UnityWebRequest webRequest)
         {
             var completionSource = new TaskCompletionSource<UnityWebRequest>();
-            ((MonoBehaviour)(Main.HasInstance ? Main.Instance : GTPlayer.Instance)).StartCoroutine(AwaitWebRequestCoroutine(webRequest, completionSource));
+            ((MonoBehaviour)(ComputerInterface.Behaviors.Main.Singleton != null ? (MonoBehaviour)ComputerInterface.Behaviors.Main.Singleton : GTPlayer.Instance)).StartCoroutine(AwaitWebRequestCoroutine(webRequest, completionSource));
             await completionSource.Task;
         }
 
         public static async Task YieldInstructionAsync(YieldInstruction instruction)
         {
             var completionSource = new TaskCompletionSource<YieldInstruction>();
-            ((MonoBehaviour)(Main.HasInstance ? Main.Instance : GTPlayer.Instance)).StartCoroutine(AwaitInstructionCorouutine(instruction, completionSource));
+            ((MonoBehaviour)(ComputerInterface.Behaviors.Main.Singleton != null ? (MonoBehaviour)ComputerInterface.Behaviors.Main.Singleton : GTPlayer.Instance)).StartCoroutine(AwaitInstructionCorouutine(instruction, completionSource));
             await completionSource.Task;
         }
 

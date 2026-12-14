@@ -1,42 +1,37 @@
-<img width="814" height="853" alt="Screenshot 2026-12-13 163649" src="https://github.com/user-attachments/assets/5a2ff6b4-6382-425f-8144-c15615171127" />
-# MonkeOS
+<img width="814" height="853" alt="MonkeOS Screenshot" src="https://github.com/user-attachments/assets/5a2ff6b4-6382-425f-8144-c15615171127" />
 
-A Gorilla Tag PCVR mod built on **GorillaLibrary** that upgrades the in-game computer and brings together modded lobbies, an in-game MonkeForge mod browser, custom cosmetics in the wardrobes, custom maps, and floating nametags.
+# MonkeOS v2.0.0
 
-> Built & tested for **Gorilla Tag (Unity 6)** with **BepInEx 5** and **GorillaLibrary**.
+A modern Gorilla Tag PCVR computer replacement built on **DecalFree's ComputerInterface** and **GorillaLibrary**, featuring instant switching between a **Modern MonkeOS** desktop UI and **Classic ComputerInterface**, dual mod API support, modded lobbies, live MonkeForge downloads, custom cosmetics, custom maps, and floating nametags.
+
+> Built & tested for **Gorilla Tag (Unity 6)** with **BepInEx 5** and **GorillaLibrary**. Licensed under **GPL-3.0**.
 
 ---
 
-## Features
+## What's New in v2.0.0
 
-### 1. Modern Gorilla Computer
-- Replaces Gorilla Tag's CRT terminal with a sleek modern monitor and custom black keyboard base across maps.
-- **Update-proof Stump CRT hider:** Dynamically locates Stump's `EdMeshCombiner` computer/board mesh by `TreeRoom` world bounds (no hardcoded mesh hashes that break on game updates) and adds clean black backing boards behind the MOTD and Code of Conduct text.
-- **PC Keyboard Support:** Press **`F8`** on desktop to control the computer with Arrow keys, Enter, Backspace, and F1–F3.
+### Dual Switchable Monitor & UI Systems (`Theme` Menu)
+Switch on the fly at any time from the **Theme** view (your choice is saved automatically):
+- **Modern MonkeOS:** Flat jet-black monitor housing with custom wallpaper, lock screen with live clock & player count, and a clean sidebar + right-panel UI.
+- **Classic ComputerInterface:** Toni Macaroni's iconic jet-black CI monitor housing paired with DecalFree's full-screen ComputerInterface UI, customizable screen background colors, and tactile keyboard (purple `BACK`, green arrow keys, `SPACE`, click sound & haptics).
+- **Update-proof Stump CRT hider:** Dynamically locates Stump's combined CRT mesh by `TreeRoom` world bounds and adds sleek black backing boards behind the MOTD and Code of Conduct text.
 
-### 2. Modded Lobbies (`Modded` Tab)
-- Synced directly with **GorillaLibrary** & **Utilla** (`DEFAULT` queue + `MODDED_Casual`, `MODDED_Infection`, `MODDED_Paintbrawl`, `MODDED_FreezeTag`) so you join populated modded lobbies with other players.
-- Includes Quick-Join codes and live room status display.
+### Dual Mod API Compatibility
+MonkeOS v2.0.0 natively loads third-party computer mods from **both** ecosystems out of the box:
+- **ComputerInterface API:** Automatic discovery of `IComputerViewEntry` / `ComputerView` mods and `ICommandRegistrar` console commands.
+- **MonkeOS / GorillaComputer API:** Automatic bridging of `[ComputerScannable]` / `[ComputerCustomScreen]` (`ComputerScreen`) mods.
 
-### 3. MonkeForge In-Game Mod Store (`MonkeForge` Tab)
-- Browse mods live from [monkeforge.org](https://monkeforge.org) right inside Gorilla Tag (`NEWEST`, `DOWNLOADS`, `UPDATED` sorting, 12 per page).
-- **Download & Apply Immediately:** Downloads BepInEx 5 `.dll` / `.zip` releases into `BepInEx/plugins/MonkeForge/` and hot-loads `BaseUnityPlugin` mods live into the running game without restarting!
+---
 
-### 4. Custom Cosmetics + In-Game Wardrobe `CUSTOM` Tab (`Cosmetics` Tab)
-- Drop `.holdable`, `.hat`, `.badge`, `.material`, or `.cmat` files into `BepInEx/plugins/MonkeOS/CustomCosmetics/`.
-- Automatically adds a **`CUSTOM`** section (`HOLD`, `HATS`, `BADGE`, `MAT`) to every in-game Gorilla Tag Wardrobe via `GorillaLibrary.Wardrobe`, complete with centered 3D previews on the wardrobe busts.
-- Ships `CustomCosmetics.dll` (Wryser's empty descriptor MonoBehaviours) side-by-side so `.holdable` / `.hat` / `.badge` / `.material` AssetBundles load with zero missing scripts.
-- **Networked over Photon** (compatible with both MonkeOS and Wryser CustomCosmetics property keys).
-- Press **`[3]`** on the `Cosmetics` computer screen to switch Holdable hands (`Both` / `Right` / `Left`).
+## Built-In Features
 
-### 5. Custom Maps (`Maps` Tab)
-- Drop `.map` or `.gtmap` files into `BepInEx/plugins/MonkeOS/CustomMaps/`.
-- Includes a Stump walk-through portal, spinning Preview Orb, smart spawn detection, and return portal.
-
-### 6. WhoIsTalking (Integrated Nametags & Voice Indicator)
-- Floating player-colored nametags with thick black outlines that billboard toward you and auto-scale to each player's size.
-- Displays a `(steam)` badge for SteamVR players.
-- Displays an always-white outlined speaker icon above a player's head whenever they are talking.
+- **Game Settings, Details, Mod Status & Command Line:** Full ComputerInterface settings suite (Room/Session, Name, Color, Turn, Mic, Queue, Group, Voice, Auto-Mute, Troop, Support, Credits), live player/room stats, toggleable BepInEx mod manager, and interactive command line.
+- **Modded Lobbies (`Modded Lobbies`):** Synced directly with **GorillaLibrary** (`DEFAULT` queue + `MODDED_Casual`, `MODDED_Infection`, `MODDED_Paintbrawl`, `MODDED_FreezeTag`), Quick-Join codes, and live room status.
+- **MonkeForge Live Mod Installer (`MonkeForge`):** Browse [monkeforge.org](https://monkeforge.org) in-game (`NEWEST`, `DOWNLOADS`, `UPDATED`), download BepInEx 5 `.dll` / `.zip` releases into `BepInEx/plugins/MonkeForge/`, and hot-load `BaseUnityPlugin` mods live without restarting.
+- **Custom Cosmetics + Wardrobe `CUSTOM` Tab (`Cosmetics`):** Drop `.holdable`, `.hat`, `.badge`, `.material`, or `.cmat` files into `BepInEx/plugins/MonkeOS/CustomCosmetics/`. Automatically adds a **`CUSTOM`** section (`HOLD`, `HATS`, `BADGE`, `MAT`) with 3D previews to every in-game Wardrobe via `GorillaLibrary.Wardrobe`, networked over Photon and shipping `CustomCosmetics.dll` for zero missing scripts.
+- **Custom Maps + Stump Portal (`Maps`):** Drop `.map` or `.gtmap` files into `BepInEx/plugins/MonkeOS/CustomMaps/` to load custom maps with a walk-through Stump portal, spinning Preview Orb, smart spawn detection, and return portal.
+- **WhoIsTalking (Nametags & Voice Indicators):** Floating player-colored nametags with black outlines, `(steam)` badges, and an always-white outlined speaker icon when players are talking.
+- **PC Keyboard Support (`F8`):** Press **`F8`** on desktop to type and navigate the computer directly with your physical keyboard (Arrow keys, `Enter`, `Backspace`, `Esc` = Back, `Space`, `F1`–`F4` = Option 1–4, `0`–`9`, `A`–`Z`).
 
 ---
 
@@ -44,15 +39,18 @@ A Gorilla Tag PCVR mod built on **GorillaLibrary** that upgrades the in-game com
 
 - **Gorilla Tag (PCVR / Steam)**
 - **BepInEx 5** (Mono)
-- **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary)** (`GorillaLibrary.dll` + `GorillaLibrary.Wardrobe.dll`) — also replaces Utilla automatically!
+- **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/latest)** (`GorillaLibrary.dll` + `GorillaLibrary.Wardrobe.dll`)
 
 ---
 
 ## Installation
 
-1. Install **BepInEx 5** into your Gorilla Tag folder.
+1. Install **BepInEx 5** into your Gorilla Tag directory.
 2. Install **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/latest)** (`GorillaLibrary.dll` and `GorillaLibrary.Wardrobe.dll`) into `Gorilla Tag/BepInEx/plugins/GorillaLibrary/`.
-3. Download **`MonkeOS-v1.0.1.zip`** from Releases and extract `MonkeOS.dll` + `CustomCosmetics.dll` into `Gorilla Tag/BepInEx/plugins/MonkeOS/`.
+3. Download **`MonkeOS-v2.0.0.zip`** from [Releases](https://github.com/brady55435/MonkeOS/releases) and extract **`MonkeOS.dll`** and **`CustomCosmetics.dll`** into:
+   ```
+   Gorilla Tag/BepInEx/plugins/MonkeOS/
+   ```
 4. Launch Gorilla Tag!
    - Optional: Drop custom cosmetics into `BepInEx/plugins/MonkeOS/CustomCosmetics/` and custom maps into `BepInEx/plugins/MonkeOS/CustomMaps/`.
 
@@ -62,36 +60,32 @@ A Gorilla Tag PCVR mod built on **GorillaLibrary** that upgrades the in-game com
 
 ### Prerequisites
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Gorilla Tag installed on Steam with **BepInEx 5** and **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/latest)** (`GorillaLibrary.dll` + `GorillaLibrary.Wardrobe.dll` inside `BepInEx/plugins/GorillaLibrary/`)
+- Gorilla Tag (Steam) with **BepInEx 5** and **GorillaLibrary** installed
 
 ### Build Steps
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/brady55435/MonkeOS.git
-   cd MonkeOS
-   ```
-2. Build `MonkeOS.dll` (if your Gorilla Tag is installed at the default `C:\Program Files (x86)\Steam\steamapps\common\Gorilla Tag` path):
-   ```powershell
-   dotnet build src/MonkeOS/MonkeOS.csproj -c Release
-   ```
-   If your Gorilla Tag is on another drive or folder, pass `-p:GamePath`:
-   ```powershell
-   dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="D:\SteamLibrary\steamapps\common\Gorilla Tag"
-   ```
-3. The compiled **`MonkeOS.dll`** and **`CustomCosmetics.dll`** will be created in:
-   - `dist/`
-   - `$(GamePath)/BepInEx/plugins/MonkeOS/`
+```powershell
+git clone https://github.com/brady55435/MonkeOS.git
+cd MonkeOS
+
+# Default Steam install path (C:\Program Files (x86)\Steam\steamapps\common\Gorilla Tag):
+dotnet build src/MonkeOS/MonkeOS.csproj -c Release
+
+# Custom Gorilla Tag install path:
+dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="D:\SteamLibrary\steamapps\common\Gorilla Tag"
+```
+
+Compiled **`MonkeOS.dll`** and **`CustomCosmetics.dll`** are copied automatically to `dist/` and `$(GamePath)/BepInEx/plugins/MonkeOS/`.
 
 ---
 
-## Developer API: Adding a Custom Screen to MonkeOS
+## Developer API
 
-Other BepInEx mods can add their own tab directly to the MonkeOS computer:
+MonkeOS v2.0.0 supports **both** computer mod APIs:
 
-1. Add a reference to `MonkeOS.dll` in your `.csproj`.
-2. Mark your assembly with `[assembly: ComputerScannable]`.
-3. Create a class that inherits from `ComputerScreen` with `[ComputerCustomScreen]`:
+### Option A: ComputerInterface API (`IComputerViewEntry` / `ComputerView`)
+Implement `ComputerInterface.Interfaces.IComputerViewEntry` and subclass `ComputerInterface.Models.ComputerView` (compatible with DecalFree's ComputerInterface). MonkeOS discovers your entry automatically from your BepInEx plugin assembly.
 
+### Option B: MonkeOS Custom Screen API (`[ComputerScannable]` / `[ComputerCustomScreen]`)
 ```csharp
 using GorillaComputer.Behaviours;
 using GorillaComputer.Models;
@@ -108,41 +102,31 @@ namespace MyMod
 
         private bool _enabled;
 
-        public override string GetContent()
-        {
-            return $"My Mod Status: {(_enabled ? "<color=green>ON</color>" : "<color=red>OFF</color>")}";
-        }
+        public override string GetContent() =>
+            $"My Mod Status: {(_enabled ? "<color=green>ON</color>" : "<color=red>OFF</color>")}";
 
         public override void ProcessScreen(KeyBinding key)
         {
-            if (key == KeyBinding.enter)
-            {
-                _enabled = !_enabled;
-                UpdateScreen();
-            }
-            else if (key == KeyBinding.option1)
-            {
-                _enabled = false;
-                UpdateScreen();
-            }
+            if (key == KeyBinding.enter) { _enabled = !_enabled; UpdateScreen(); }
+            else if (key == KeyBinding.option1) { _enabled = false; UpdateScreen(); }
         }
     }
 }
 ```
 
-MonkeOS automatically discovers every `[ComputerCustomScreen]` class in `[ComputerScannable]` assemblies and adds it to the computer's screen list.
-
 ---
 
-## Credits
+## Credits & License
 
-MonkeOS builds on and integrates ideas, formats, and open-source foundations from the Gorilla Tag modding community:
+MonkeOS v2.0.0 is licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** in compliance with upstream GPL-3.0 components.
 
-- **[developer9998 / DecalFree](https://github.com/developer9998/GorillaComputer)** — Original `GorillaComputer` framework & terminal model, plus `GorillaLibrary`.
-- **[GorillaTagModdingHub](https://github.com/GorillaTagModdingHub/GorillaLibrary)** — `GorillaLibrary` & `GorillaLibrary.Wardrobe` (modded gamemodes & custom wardrobe API).
-- **[legoandmars](https://github.com/legoandmars/Utilla)** & Utilla contributors — Original `Utilla` modded gamemode standard.
-- **[wryser](https://github.com/wryser/CustomCosmetics)** — `CustomCosmetics` descriptor format (`HoldableDescriptor`, `HatDescriptor`, `BadgeDescriptor`, `MaterialDescriptor`) & `palm.01.L`/`palm.01.R` attachment conventions.
-- **[Shadee-s3](https://github.com/Shadee-s3/ChillinzTagz)** — `ChillinzTagz`, which inspired the `WhoIsTalking` nametag & speaker indicator style.
+Huge thanks to the Gorilla Tag modding community projects that make MonkeOS possible:
+
+- **[DecalFree](https://github.com/DecalFree/ComputerInterface)** — `DecalFree/ComputerInterface` (GPL-3.0), powering the ComputerInterface UI framework, views, and keyboard system, plus the original `GorillaComputer` terminal model.
+- **[Toni Macaroni](https://github.com/ToniMacaroni/ComputerInterface)** — Original `ComputerInterface` design and classic CI Monitor housing.
+- **[GorillaTagModdingHub](https://github.com/GorillaTagModdingHub/GorillaLibrary)** — `GorillaLibrary` & `GorillaLibrary.Wardrobe` (modded gamemode sync & custom wardrobe API).
+- **[wryser](https://github.com/wryser/CustomCosmetics)** — `CustomCosmetics` descriptor format (`HoldableDescriptor`, `HatDescriptor`, `BadgeDescriptor`, `MaterialDescriptor`) and bone attachment conventions.
+- **[Shadee-s3](https://github.com/Shadee-s3/ChillinzTagz)** — `ChillinzTagz`, inspiring the `WhoIsTalking` nametag and voice indicator style.
 - **[Vadix88](https://github.com/Vadix88/MonkeMapLoader)** & **[HuskyGT](https://github.com/HuskyGT/Banana-OS)** — Inspiration for `.gtmap` / `.map` custom map loading.
 - **[MonkeForge](https://monkeforge.org)** — Public mod catalog & download API powering the in-game MonkeForge browser.
 
