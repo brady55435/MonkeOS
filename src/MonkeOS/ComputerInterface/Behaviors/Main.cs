@@ -682,21 +682,15 @@ public class Main : MonoBehaviourTick {
             }
         }
 
-        // Small square monitor icon on the left (x: 24..50, y: 10..37)
-        FillRect(24, 16, 50, 36, Color.white);
-        FillRect(27, 19, 47, 33, bg);
-        FillRect(35, 12, 39, 16, Color.white);
-        FillRect(30, 10, 44, 12, Color.white);
+        // Centered bold pixel letter 'C' (x: 38..61, y: 10..37)
+        FillRect(38, 10, 42, 37, Color.white);
+        FillRect(38, 33, 61, 37, Color.white);
+        FillRect(38, 10, 61, 14, Color.white);
 
-        // Bold pixel letter 'C' (x: 60..82, y: 10..37)
-        FillRect(60, 10, 64, 37, Color.white);
-        FillRect(60, 33, 82, 37, Color.white);
-        FillRect(60, 10, 82, 14, Color.white);
-
-        // Bold pixel letter 'I' (x: 90..104, y: 10..37)
-        FillRect(90, 33, 104, 37, Color.white);
-        FillRect(95, 10, 99, 37, Color.white);
-        FillRect(90, 10, 104, 14, Color.white);
+        // Centered bold pixel letter 'I' (x: 72..89, y: 10..37)
+        FillRect(72, 33, 89, 37, Color.white);
+        FillRect(78, 10, 83, 37, Color.white);
+        FillRect(72, 10, 89, 14, Color.white);
 
         tex.SetPixels(pixels);
         tex.Apply(false, false);
