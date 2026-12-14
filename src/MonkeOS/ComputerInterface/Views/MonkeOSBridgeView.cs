@@ -81,9 +81,9 @@ public class MonkeOSBridgeView : ComputerView {
         string title = _screen?.Title ?? "MonkeOS";
         string summary = _screen?.Summary ?? "";
 
-        sb.BeginCenter().MakeBar('-', ScreenWidth, 0, "ffffff10");
+        sb.BeginCenter().MakeBar('-', ScreenWidth - 4, 0, "ffffff10").AppendLine();
         sb.AppendClr(title, PrimaryColor).AppendLine();
-        sb.MakeBar('-', ScreenWidth, 0, "ffffff10").EndAlign().AppendLine();
+        sb.MakeBar('-', ScreenWidth - 4, 0, "ffffff10").EndAlign().AppendLine();
 
         string body = _lastContent;
         if (string.IsNullOrEmpty(body) && _screen != null) {

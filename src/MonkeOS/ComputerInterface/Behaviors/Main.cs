@@ -556,9 +556,9 @@ public class Main : MonoBehaviourTick {
 
             var jetBlack = new Color(0.015f, 0.015f, 0.018f, 1f);
             var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
-            var texShader = Shader.Find("Unlit/Transparent") ?? Shader.Find("Sprites/Default") ?? unlitShader;
             var opaqueTexShader = Shader.Find("Unlit/Texture") ?? unlitShader;
 
+            MeshRenderer logoRenderer = null;
             foreach (var mr in classic.GetComponentsInChildren<MeshRenderer>(true)) {
                 var origMats = mr.sharedMaterials;
                 var newMats = new Material[origMats.Length];
@@ -568,44 +568,16 @@ public class Main : MonoBehaviourTick {
                     string matName = origMat != null ? origMat.name.ToLowerInvariant() : "";
                     bool isLogo = matName.Contains("log") || matName.Contains("logo")
                         || objName == "text" || objName.Contains("logo") || objName.Contains("ci_logo");
+                    if (isLogo && logoRenderer == null)
+                        logoRenderer = mr;
 
-                    Texture origTex = null;
-                    if (isLogo && origMat != null) {
-                        foreach (string propName in origMat.GetTexturePropertyNames()) {
-                            Texture candidate = origMat.GetTexture(propName);
-                            if (candidate != null) {
-                                origTex = candidate;
-                                break;
-                            }
-                        }
-                        if (origTex == null && origMat.HasProperty("_MainTex")) origTex = origMat.GetTexture("_MainTex");
-                        if (origTex == null && origMat.HasProperty("_BaseMap")) origTex = origMat.GetTexture("_BaseMap");
-                        if (origTex == null && origMat.HasProperty("_Tex")) origTex = origMat.GetTexture("_Tex");
-                    }
-
-                    if (origTex != null && isLogo) {
-                        var mat = new Material(texShader);
-                        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", origTex);
-                        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", origTex);
-                        if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-                        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-                        newMats[i] = mat;
-                    } else if (isLogo) {
-                        Texture2D fallbackLogo = GetOrCreateCILogoTexture(jetBlack);
-                        var mat = new Material(opaqueTexShader);
-                        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", fallbackLogo);
-                        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", fallbackLogo);
-                        if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-                        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-                        newMats[i] = mat;
-                    } else {
-                        var mat = new Material(unlitShader);
-                        if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
-                        if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
-                        if (mat.HasProperty("_Color")) mat.SetColor("_Color", jetBlack);
-                        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", jetBlack);
-                        newMats[i] = mat;
-                    }
+                    // Paint bezel and original 3D logo mesh pure jet-black so non-standard 3D UVs never scramble
+                    var mat = new Material(unlitShader);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", jetBlack);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", jetBlack);
+                    newMats[i] = mat;
                 }
                 mr.materials = newMats;
             }
@@ -614,6 +586,46 @@ public class Main : MonoBehaviourTick {
             if (classicCanvas != null) {
                 rig.ClassicTargetRect = classicCanvas.GetComponent<RectTransform>();
                 classicCanvas.gameObject.SetActive(false);
+            }
+
+            // Spawn a clean flat Quad with guaranteed 0..1 UVs on the front face of the CI badge
+            if (logoRenderer != null && rig.ClassicTargetRect != null) {
+                Bounds b = logoRenderer.bounds;
+                Vector3 fwd = rig.ClassicTargetRect.forward;
+                Vector3 right = rig.ClassicTargetRect.right;
+                Vector3 up = rig.ClassicTargetRect.up;
+
+                float halfDepth = Mathf.Abs(fwd.x) * b.extents.x + Mathf.Abs(fwd.y) * b.extents.y + Mathf.Abs(fwd.z) * b.extents.z;
+                float badgeW = 2f * (Mathf.Abs(right.x) * b.extents.x + Mathf.Abs(right.y) * b.extents.y + Mathf.Abs(right.z) * b.extents.z);
+                float badgeH = 2f * (Mathf.Abs(up.x) * b.extents.x + Mathf.Abs(up.y) * b.extents.y + Mathf.Abs(up.z) * b.extents.z);
+
+                const float logoAspect = 128f / 48f;
+                float quadW = badgeW * 0.92f;
+                float quadH = quadW / logoAspect;
+                if (quadH > badgeH * 0.92f) {
+                    quadH = badgeH * 0.92f;
+                    quadW = quadH * logoAspect;
+                }
+                quadW = Mathf.Max(quadW, 0.04f);
+                quadH = Mathf.Max(quadH, 0.015f);
+
+                GameObject logoQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                logoQuad.name = "MonkeOS_CILogoQuad";
+                Destroy(logoQuad.GetComponent<Collider>());
+
+                // Unity Quad front face is -quad.forward (same as Unity UI Canvas RectTransform)
+                logoQuad.transform.position = b.center - fwd * (halfDepth + 0.002f);
+                logoQuad.transform.rotation = rig.ClassicTargetRect.rotation;
+                logoQuad.transform.localScale = new Vector3(quadW, quadH, 1f);
+                logoQuad.transform.SetParent(classic.transform, true);
+
+                Texture2D logoTex = GetOrCreateCILogoTexture(jetBlack);
+                var logoMat = new Material(opaqueTexShader);
+                if (logoMat.HasProperty("_MainTex")) logoMat.SetTexture("_MainTex", logoTex);
+                if (logoMat.HasProperty("_BaseMap")) logoMat.SetTexture("_BaseMap", logoTex);
+                if (logoMat.HasProperty("_Color")) logoMat.SetColor("_Color", Color.white);
+                if (logoMat.HasProperty("_BaseColor")) logoMat.SetColor("_BaseColor", Color.white);
+                logoQuad.GetComponent<MeshRenderer>().material = logoMat;
             }
 
             rig.ClassicMonitor = classic;

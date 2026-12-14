@@ -82,9 +82,9 @@ internal class ThemeView : ComputerView {
         bool isClassic = Main.Singleton != null && Main.Singleton.IsClassicMonitorModel;
         var sb = new StringBuilder();
 
-        sb.BeginCenter().MakeBar('-', ScreenWidth, 0, "ffffff10");
+        sb.BeginCenter().MakeBar('-', ScreenWidth - 4, 0, "ffffff10").AppendLine();
         sb.AppendClr("Monitor Theme", PrimaryColor).AppendLine();
-        sb.MakeBar('-', ScreenWidth, 0, "ffffff10").EndAlign().AppendLine();
+        sb.MakeBar('-', ScreenWidth - 4, 0, "ffffff10").EndAlign().AppendLine();
 
         sb.Append("Active Mode: ").AppendClr(isClassic ? "Classic CI" : "Modern MonkeOS", "9be68a").AppendLine();
         sb.AppendLine();

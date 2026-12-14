@@ -100,12 +100,12 @@ public class MainMenuView : ComputerView {
     protected override string GetViewText() {
         StringBuilder stringBuilder = new();
 
-        stringBuilder.BeginCenter().MakeBar('-', ScreenWidth, 0, "ffffff10");
+        stringBuilder.BeginCenter().MakeBar('-', ScreenWidth - 4, 0, "ffffff10").AppendLine();
         stringBuilder.AppendClr(Constants.Name, PrimaryColor).Append(" - v").Append(Constants.Version).AppendLine();
 
         stringBuilder.Append("Computer Interface by ").AppendClr("Toni Macaroni", "9be68a").AppendLine();
 
-        stringBuilder.MakeBar('-', ScreenWidth, 0, "ffffff10").EndAlign().AppendLine();
+        stringBuilder.MakeBar('-', ScreenWidth - 4, 0, "ffffff10").EndAlign().AppendLine();
 
         if (_shownEntries.Count > 0) {
             int clampedIndex = Mathf.Clamp(_selectionHandler.CurrentSelectionIndex, 0, _shownEntries.Count - 1);
