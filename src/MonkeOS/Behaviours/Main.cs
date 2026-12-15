@@ -107,6 +107,9 @@ namespace GorillaComputer.Behaviours
 
             IsClassicMode = PlayerPrefs.GetInt("MonkeOS_ClassicMode", 0) == 1;
 
+            UpdateChecker.CleanupOldFiles();
+            _ = UpdateChecker.CheckForUpdatesAsync();
+
             var wallpaperTexture = await AssetLoader.GetWallpaperTexture();
             Wallpaper = Sprite.Create(wallpaperTexture, new Rect(0, 0, wallpaperTexture.width, wallpaperTexture.height), Vector2.zero);
 
@@ -294,7 +297,7 @@ namespace GorillaComputer.Behaviours
         {
             if (_pcKeyboardActive)
             {
-                GUI.Box(new Rect(10, 40, 480, 28), "MonkeOS PC Keyboard: ON (F8 toggle | Arrows, Enter, Backspace, Esc=Back, F1-F3)");
+                GUI.Box(new Rect(10, 40, 490, 28), "MonkeOS PC Keyboard: ON (F8 toggle | Arrows, Enter, Backspace, Esc=Back, F1-F4)");
             }
         }
 
@@ -327,6 +330,7 @@ namespace GorillaComputer.Behaviours
             else if (WasKeyPressed(KeyCode.F1, Key.F1)) InitiateBindingAction(KeyBinding.option1);
             else if (WasKeyPressed(KeyCode.F2, Key.F2)) InitiateBindingAction(KeyBinding.option2);
             else if (WasKeyPressed(KeyCode.F3, Key.F3)) InitiateBindingAction(KeyBinding.option3);
+            else if (WasKeyPressed(KeyCode.F4, Key.F4)) InitiateBindingAction(KeyBinding.option4);
             else if (WasKeyPressed(KeyCode.Alpha0, Key.Digit0)) InitiateBindingAction(KeyBinding.zero);
             else if (WasKeyPressed(KeyCode.Alpha1, Key.Digit1)) InitiateBindingAction(KeyBinding.one);
             else if (WasKeyPressed(KeyCode.Alpha2, Key.Digit2)) InitiateBindingAction(KeyBinding.two);
@@ -437,6 +441,18 @@ namespace GorillaComputer.Behaviours
 
             if (InStartupMenu)
             {
+                if (binding == KeyBinding.option4 && UpdateChecker.IsOutdated && !UpdateChecker.IsUpdating && !UpdateChecker.UpdateCompleted)
+                {
+                    _ = UpdateChecker.DownloadAndInstallUpdateAsync();
+                    computer.RefreshUpdateUI();
+                    return;
+                }
+
+                if (UpdateChecker.IsUpdating)
+                {
+                    return;
+                }
+
                 InStartupMenu = false;
 
                 SwitchScreen(0);

@@ -30,11 +30,15 @@ namespace GorillaComputer.Behaviours
 
         public GameObject ClassicMonitor;
         public TextMeshProUGUI ClassicText;
+        private TextMeshProUGUI _modernOutdatedBadge;
+        private TextMeshProUGUI _classicOutdatedBadge;
+        private volatile bool _updateStateDirty;
         private GameObject _modernModel;
         private GameObject _modernScreen;
         private static Texture2D _ciLogoTex;
         private static TMP_FontAsset _cachedUtopiumFont;
         private static readonly Color AccentOrange = new(0.929f, 0.396f, 0.251f, 1f);
+        private static readonly Color OutdatedRed = new(1f, 0.231f, 0.231f, 1f);
 
         private bool isSafeAccount;
 
@@ -46,6 +50,12 @@ namespace GorillaComputer.Behaviours
         public void Awake()
         {
             isSafeAccount = PlayFabAuthenticator.instance.GetSafety();
+            UpdateChecker.OnStateChanged += HandleUpdateStateChanged;
+        }
+
+        private void HandleUpdateStateChanged()
+        {
+            _updateStateDirty = true;
         }
 
         public void OnEnable()
@@ -53,6 +63,7 @@ namespace GorillaComputer.Behaviours
             if (StartupMenu == null || MainMenu == null || Singleton<Main>.Instance == null) return;
             ApplyLayoutMode(Singleton<Main>.Instance.IsClassicMode);
             RevealStartup(Singleton<Main>.Instance.InStartupMenu);
+            RefreshUpdateUI();
             if (!Singleton<Main>.Instance.InStartupMenu)
             {
                 UpdateScreen();
@@ -62,6 +73,7 @@ namespace GorillaComputer.Behaviours
 
         public void OnDestroy()
         {
+            UpdateChecker.OnStateChanged -= HandleUpdateStateChanged;
             OnPopRequest?.Invoke();
         }
 
@@ -139,9 +151,9 @@ namespace GorillaComputer.Behaviours
                     if (remaining != null && remaining.enabled)
                         UpgradeToTMP(remaining, utopiumFont);
                 }
+
+                _modernOutdatedBadge = CreateOutdatedBadge(_modernScreen.transform, utopiumFont, 26f, new Vector2(0.65f, 0.90f), new Vector2(0.98f, 0.98f));
             }
-
-
 
             if (!startup)
             {
@@ -153,6 +165,7 @@ namespace GorillaComputer.Behaviours
 
             RevealStartup(startup);
             ApplyLayoutMode(Singleton<Main>.Instance != null && Singleton<Main>.Instance.IsClassicMode);
+            RefreshUpdateUI();
 
             enabled = true;
         }
@@ -242,6 +255,8 @@ namespace GorillaComputer.Behaviours
                 ClassicText.overflowMode = TextOverflowModes.Truncate;
                 if (ClassicText.fontSize <= 0f || ClassicText.fontSize > 60f)
                     ClassicText.fontSize = 24f;
+
+                _classicOutdatedBadge = CreateOutdatedBadge(classicCanvas.transform, utopium, 22f, new Vector2(0.65f, 0.90f), new Vector2(0.97f, 0.97f));
             }
 
             // Spawn flat MonkeOS_CILogoQuad with clean 0..1 UVs and centered bold white CI-only badge
@@ -411,9 +426,69 @@ namespace GorillaComputer.Behaviours
             }
         }
 
+        private static TextMeshProUGUI CreateOutdatedBadge(Transform parent, TMP_FontAsset font, float fontSize, Vector2 anchorMin, Vector2 anchorMax)
+        {
+            GameObject badgeObj = new("OutdatedBadge", typeof(RectTransform));
+            badgeObj.transform.SetParent(parent, false);
+            badgeObj.transform.SetAsLastSibling();
+
+            var rt = badgeObj.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = new Vector2(1f, 1f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var tmp = badgeObj.AddComponent<TextMeshProUGUI>();
+            if (font != null)
+            {
+                tmp.font = font;
+                if (font.material != null)
+                    tmp.fontSharedMaterial = font.material;
+            }
+            tmp.text = "OUTDATED";
+            tmp.fontSize = fontSize;
+            tmp.color = OutdatedRed;
+            tmp.alignment = TextAlignmentOptions.TopRight;
+            tmp.richText = true;
+            tmp.enableWordWrapping = false;
+            tmp.raycastTarget = false;
+
+            badgeObj.SetActive(UpdateChecker.IsOutdated && !UpdateChecker.UpdateCompleted);
+            return tmp;
+        }
+
+        private static string GetStartupUpdateBanner()
+        {
+            if (!UpdateChecker.IsOutdated) return string.Empty;
+            if (UpdateChecker.IsUpdating || UpdateChecker.UpdateCompleted || !string.IsNullOrEmpty(UpdateChecker.StatusMessage))
+                return $"\n<color=#9be68a>{UpdateChecker.StatusMessage}</color>";
+            return $"\n<color=#ff4444>UPDATE AVAILABLE: v{UpdateChecker.LatestVersion}</color>\n<color=#ffdd55>Press [OPTION 4] to update  |  Any other key to skip</color>";
+        }
+
+        public void RefreshUpdateUI()
+        {
+            bool showOutdated = UpdateChecker.IsOutdated && !UpdateChecker.UpdateCompleted;
+            if (_modernOutdatedBadge != null)
+                _modernOutdatedBadge.gameObject.SetActive(showOutdated);
+            if (_classicOutdatedBadge != null)
+                _classicOutdatedBadge.gameObject.SetActive(showOutdated);
+
+            if (Singleton<Main>.Instance != null && Singleton<Main>.Instance.InStartupMenu)
+            {
+                UpdateStartupMenu();
+            }
+        }
+
         public void Update()
         {
             if (GTAppState.isQuitting) return;
+
+            if (_updateStateDirty)
+            {
+                _updateStateDirty = false;
+                RefreshUpdateUI();
+            }
 
             if (Singleton<Main>.Instance.InStartupMenu)
             {
@@ -438,7 +513,7 @@ namespace GorillaComputer.Behaviours
 
             int globalPlayerCount = regionData == null || regionData.Length == 0 ? 0 : regionData.Select(rd => rd.playersInRegion).Sum();
 
-            StartupLabel.text = $"Players Online: {globalPlayerCount:n0} - Recent Bans: {recentUserBans:n0}{(isSafeAccount ? "\n<color=red>Managed Account: Some settings may be disabled</color>" : "")}";
+            StartupLabel.text = $"Players Online: {globalPlayerCount:n0} - Recent Bans: {recentUserBans:n0}{(isSafeAccount ? "\n<color=red>Managed Account: Some settings may be disabled</color>" : "")}{GetStartupUpdateBanner()}";
 
             if (Singleton<Main>.Instance != null && Singleton<Main>.Instance.IsClassicMode && ClassicText != null)
             {
@@ -548,10 +623,15 @@ namespace GorillaComputer.Behaviours
                 sb.AppendLine("Classic CI Theme");
                 sb.AppendLine(bar + "</align>");
                 sb.AppendLine();
+                if (StartupTimeHeader != null && !string.IsNullOrEmpty(StartupTimeHeader.text))
+                    sb.AppendLine($"{StartupTimeHeader.text}  -  {StartupDateHeader?.text}");
                 if (StartupLabel != null && !string.IsNullOrEmpty(StartupLabel.text))
                     sb.AppendLine(StartupLabel.text);
+                else if (UpdateChecker.IsOutdated)
+                    sb.AppendLine(GetStartupUpdateBanner().TrimStart('\n'));
                 sb.AppendLine();
-                sb.AppendLine("<color=#ffffff80>Press any key to continue...</color>");
+                if (!UpdateChecker.IsOutdated)
+                    sb.AppendLine("<color=#ffffff80>Press any key to continue...</color>");
                 ClassicText.text = sb.ToString();
                 return;
             }

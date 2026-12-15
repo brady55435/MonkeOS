@@ -6,7 +6,7 @@ namespace GorillaComputer.Extension
     {
         public static bool IsNumericKey(this KeyBinding key) => key <= KeyBinding.nine;
 
-        public static bool IsFunctionKey(this KeyBinding key) => key >= KeyBinding.up && key <= KeyBinding.option3;
+        public static bool IsFunctionKey(this KeyBinding key) => key >= KeyBinding.up && key <= KeyBinding.option4;
 
         public static bool TryParseNumber(this KeyBinding key, out int number)
         {
