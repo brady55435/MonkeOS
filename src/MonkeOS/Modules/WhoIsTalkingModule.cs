@@ -5,8 +5,55 @@ namespace WhoIsTalking
 {
     public class WhoIsTalkingManager : MonoBehaviour
     {
+        public static bool TagsEnabled { get; private set; } = true;
+        public static bool VoiceIconEnabled { get; private set; } = true;
+        public static bool ShowPlatformBadge { get; private set; } = true;
+        public static int TagScaleIndex { get; private set; } = 1;
+
+        private static readonly float[] ScaleValues = [0.8f, 1.0f, 1.25f];
+        private static readonly string[] ScaleLabels = ["Small", "Normal", "Large"];
+
+        public static float CurrentScaleMultiplier => ScaleValues[Mathf.Clamp(TagScaleIndex, 0, ScaleValues.Length - 1)];
+        public static string CurrentScaleName => ScaleLabels[Mathf.Clamp(TagScaleIndex, 0, ScaleLabels.Length - 1)];
+
         private readonly Dictionary<VRRig, TalkingIndicator> _indicators = new();
         private float _nextScanTime;
+
+        private void Awake()
+        {
+            TagsEnabled = PlayerPrefs.GetInt("MonkeOS_TagsEnabled", 1) == 1;
+            VoiceIconEnabled = PlayerPrefs.GetInt("MonkeOS_VoiceIconEnabled", 1) == 1;
+            ShowPlatformBadge = PlayerPrefs.GetInt("MonkeOS_PlatformBadge", 1) == 1;
+            TagScaleIndex = Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_TagScale", 1), 0, ScaleValues.Length - 1);
+        }
+
+        public static void SetTagsEnabled(bool value)
+        {
+            TagsEnabled = value;
+            PlayerPrefs.SetInt("MonkeOS_TagsEnabled", value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public static void SetVoiceIconEnabled(bool value)
+        {
+            VoiceIconEnabled = value;
+            PlayerPrefs.SetInt("MonkeOS_VoiceIconEnabled", value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public static void SetShowPlatformBadge(bool value)
+        {
+            ShowPlatformBadge = value;
+            PlayerPrefs.SetInt("MonkeOS_PlatformBadge", value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public static void CycleTagScale()
+        {
+            TagScaleIndex = (TagScaleIndex + 1) % ScaleValues.Length;
+            PlayerPrefs.SetInt("MonkeOS_TagScale", TagScaleIndex);
+            PlayerPrefs.Save();
+        }
 
         private void Update()
         {

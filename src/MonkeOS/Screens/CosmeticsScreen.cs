@@ -7,6 +7,7 @@ using Photon.Realtime;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using UnityEngine;
@@ -16,12 +17,14 @@ namespace GorillaComputer.Screens
     internal class CosmeticsScreen : ComputerScreen
     {
         public override string Title => "Cosmetics";
-        public override string Summary => "[1/2] Browse | [ENTER] Equip | [3] Hand\n[OPT 1] Clear | [OPT 2] Refresh";
+        public override string Summary => _inPresetsMode
+            ? "[1-5] Load Preset | [ENTER] Save | [DEL] Clear\n[OPT 3] Back to Cosmetics"
+            : "[1/2] Select | [3] Hand | [ENTER] Equip\n[OPT 1] Unequip All | [OPT 2] Refresh | [OPT 3] Outfits";
 
         public static CosmeticsScreen Instance { get; private set; }
         public static event Action OnCosmeticsChanged;
 
-        public enum CosmeticSlot { Hat, Badge, Holdable, Material }
+        public enum CosmeticSlot { Hat, Badge, Holdable, Material, Shirt }
         private enum HandMode { Both, Right, Left }
         private HandMode _holdableHand = HandMode.Both;
 
@@ -35,6 +38,10 @@ namespace GorillaComputer.Screens
         private readonly List<CosmeticItem> _items = [];
         private int _selectedIndex = 0;
 
+        private bool _inPresetsMode = false;
+        private int _selectedPreset = 0;
+        private const int PresetCount = 5;
+
         private readonly Dictionary<CosmeticSlot, List<GameObject>> _equippedObjects = [];
         private readonly Dictionary<CosmeticSlot, AssetBundle> _equippedBundles = [];
         private readonly Dictionary<CosmeticSlot, string> _equippedNames = [];
@@ -45,19 +52,40 @@ namespace GorillaComputer.Screens
         private readonly Dictionary<string, AssetBundle> _sharedBundles = [];
         private float _nextNetSyncTime;
         private bool _wasInRoom;
+        private bool _restoredSavedCosmetics;
 
-        private string _statusMessage = "Drop .hat/.badge/.holdable/.material in CustomCosmetics/";
+        private string _statusMessage = "Drop .hat/.badge/.holdable/.material/.gshirt in CustomCosmetics/ or Shirts/";
 
         private static string CosmeticsFolder => Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "CustomCosmetics");
+        private static string ShirtsFolder => Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "Shirts");
+
+        private static readonly (string ChildName, string RigBone)[] ShirtBoneMap =
+        [
+            ("Body", "body"),
+            ("Head", "head"),
+            ("LeftUpperArm", "upper_arm.L"),
+            ("RightUpperArm", "upper_arm.R"),
+            ("LeftLowerArm", "forearm.L"),
+            ("RightLowerArm", "forearm.R"),
+            ("LeftHand", "hand.L"),
+            ("RightHand", "hand.R")
+        ];
 
         public void Awake()
         {
             Instance = this;
+            _holdableHand = (HandMode)Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_HoldableHand", 0), 0, 2);
             RefreshList();
         }
 
-        private void Update()
+        public void TickBackground()
         {
+            if (!_restoredSavedCosmetics && GorillaTagger.Instance?.offlineVRRig != null)
+            {
+                _restoredSavedCosmetics = true;
+                RestoreEquippedState();
+            }
+
             bool inRoom = PhotonNetwork.InRoom;
             if (inRoom && !_wasInRoom)
             {
@@ -96,17 +124,92 @@ namespace GorillaComputer.Screens
             {
                 EquipItem(item);
             }
+
             BroadcastNetworkedCosmetics();
-            UpdateScreen();
+            SaveEquippedState();
             OnCosmeticsChanged?.Invoke();
+            UpdateScreen();
+        }
+
+        private void SaveEquippedState()
+        {
+            PlayerPrefs.SetInt("MonkeOS_HoldableHand", (int)_holdableHand);
+            foreach (CosmeticSlot slot in Enum.GetValues(typeof(CosmeticSlot)))
+            {
+                string eq = _equippedNames.TryGetValue(slot, out var n) ? n : "";
+                PlayerPrefs.SetString($"MonkeOS_Equipped_{slot}", eq);
+            }
+            PlayerPrefs.Save();
+        }
+
+        private void RestoreEquippedState()
+        {
+            bool restoredAny = false;
+            foreach (CosmeticSlot slot in Enum.GetValues(typeof(CosmeticSlot)))
+            {
+                string saved = PlayerPrefs.GetString($"MonkeOS_Equipped_{slot}", "");
+                if (string.IsNullOrEmpty(saved)) continue;
+                var item = _items.FirstOrDefault(i => i.Slot == slot && string.Equals(i.Name, saved, StringComparison.OrdinalIgnoreCase));
+                if (item != null)
+                {
+                    EquipItem(item);
+                    restoredAny = true;
+                }
+            }
+            if (restoredAny)
+            {
+                BroadcastNetworkedCosmetics();
+                OnCosmeticsChanged?.Invoke();
+            }
         }
 
         private AssetBundle GetOrLoadBundle(string filePath)
         {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return null;
             if (_sharedBundles.TryGetValue(filePath, out var bundle) && bundle != null) return bundle;
-            bundle = AssetBundle.LoadFromFile(filePath);
-            if (bundle != null) _sharedBundles[filePath] = bundle;
-            return bundle;
+
+            try
+            {
+                byte[] header = new byte[4];
+                using (var fs = File.OpenRead(filePath))
+                {
+                    fs.Read(header, 0, 4);
+                }
+
+                bool isZip = header[0] == 0x50 && header[1] == 0x4B && header[2] == 0x03 && header[3] == 0x04;
+                if (isZip)
+                {
+                    using var zip = ZipFile.OpenRead(filePath);
+                    var bundleEntry = zip.Entries
+                        .Where(e => e.Length > 0 &&
+                                    !e.FullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
+                                    !e.FullName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) &&
+                                    !e.FullName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) &&
+                                    !e.FullName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(e => e.Length)
+                        .FirstOrDefault();
+
+                    if (bundleEntry != null)
+                    {
+                        using var ms = new MemoryStream();
+                        using var s = bundleEntry.Open();
+                        s.CopyTo(ms);
+                        bundle = AssetBundle.LoadFromMemory(ms.ToArray());
+                    }
+                }
+                else
+                {
+                    bundle = AssetBundle.LoadFromFile(filePath);
+                }
+
+                if (bundle != null) _sharedBundles[filePath] = bundle;
+                return bundle;
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"[CosmeticsScreen] Failed loading bundle '{filePath}': {ex.Message}");
+                return null;
+            }
         }
 
         public GameObject GetPreviewAsset(CosmeticItem item)
@@ -130,9 +233,12 @@ namespace GorillaComputer.Screens
         {
             _items.Clear();
             Directory.CreateDirectory(CosmeticsFolder);
+            Directory.CreateDirectory(ShirtsFolder);
 
-            string[] exts = [".hat", ".badge", ".holdable", ".material", ".cmat"];
+            string[] exts = [".hat", ".badge", ".holdable", ".material", ".cmat", ".gshirt", ".shirt"];
             var files = Directory.GetFiles(CosmeticsFolder, "*.*", SearchOption.AllDirectories)
+                .Concat(Directory.GetFiles(ShirtsFolder, "*.*", SearchOption.AllDirectories))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(f => exts.Contains(Path.GetExtension(f).ToLowerInvariant()))
                 .OrderBy(Path.GetFileName);
 
@@ -144,6 +250,7 @@ namespace GorillaComputer.Screens
                     ".hat" => CosmeticSlot.Hat,
                     ".badge" => CosmeticSlot.Badge,
                     ".holdable" => CosmeticSlot.Holdable,
+                    ".gshirt" or ".shirt" => CosmeticSlot.Shirt,
                     _ => CosmeticSlot.Material
                 };
 
@@ -156,6 +263,7 @@ namespace GorillaComputer.Screens
             }
 
             if (_selectedIndex >= _items.Count) _selectedIndex = 0;
+            OnCosmeticsChanged?.Invoke();
         }
 
         private void BroadcastNetworkedCosmetics()
@@ -166,6 +274,7 @@ namespace GorillaComputer.Screens
             string badge = _equippedNames.TryGetValue(CosmeticSlot.Badge, out var b) ? b : "";
             string hold = _equippedNames.TryGetValue(CosmeticSlot.Holdable, out var hd) ? hd : "";
             string mat = _equippedNames.TryGetValue(CosmeticSlot.Material, out var m) ? m : "";
+            string shirt = _equippedNames.TryGetValue(CosmeticSlot.Shirt, out var sh) ? sh : "";
 
             string rHold = (_holdableHand == HandMode.Both || _holdableHand == HandMode.Right) ? hold : "";
             string lHold = (_holdableHand == HandMode.Both || _holdableHand == HandMode.Left) ? hold : "";
@@ -176,11 +285,13 @@ namespace GorillaComputer.Screens
                 ["Badge"] = badge,
                 ["Holdable"] = hold,
                 ["Material"] = mat,
+                ["Shirt"] = shirt,
                 ["CustomHat"] = hat,
                 ["CustomBadge"] = badge,
                 ["CustomRHoldable"] = rHold,
                 ["CustomLHoldable"] = lHold,
-                ["CustomMaterial"] = mat
+                ["CustomMaterial"] = mat,
+                ["CustomShirt"] = shirt
             };
             PhotonNetwork.LocalPlayer.SetCustomProperties(props);
         }
@@ -201,6 +312,7 @@ namespace GorillaComputer.Screens
                 SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomHat", "Hat"], CosmeticSlot.Hat);
                 SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomBadge", "Badge"], CosmeticSlot.Badge);
                 SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomRHoldable", "Holdable"], CosmeticSlot.Holdable);
+                SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomShirt", "Shirt"], CosmeticSlot.Shirt);
             }
         }
 
@@ -244,11 +356,7 @@ namespace GorillaComputer.Screens
             var item = _items.FirstOrDefault(i => i.Slot == slot && string.Equals(i.Name, desired, StringComparison.OrdinalIgnoreCase));
             if (item == null) return;
 
-            if (!_sharedBundles.TryGetValue(item.FilePath, out var bundle) || bundle == null)
-            {
-                bundle = AssetBundle.LoadFromFile(item.FilePath);
-                if (bundle != null) _sharedBundles[item.FilePath] = bundle;
-            }
+            AssetBundle bundle = GetOrLoadBundle(item.FilePath);
             if (bundle == null) return;
 
             GameObject prefab = bundle.LoadAllAssets<GameObject>().FirstOrDefault();
@@ -288,6 +396,10 @@ namespace GorillaComputer.Screens
                     spawned.Add(inst);
                 }
             }
+            else if (slot == CosmeticSlot.Shirt)
+            {
+                spawned.AddRange(SpawnShirtOnRig(rig, prefab));
+            }
             else
             {
                 Transform parent = GetSlotParent(rig, slot);
@@ -297,6 +409,39 @@ namespace GorillaComputer.Screens
                 spawned.Add(inst);
             }
             slotObjs[slot] = spawned;
+        }
+
+        private static List<GameObject> SpawnShirtOnRig(VRRig rig, GameObject prefab)
+        {
+            var spawned = new List<GameObject>();
+            GameObject root = Instantiate(prefab);
+            foreach (var col in root.GetComponentsInChildren<Collider>(true)) Destroy(col);
+
+            bool matchedAnyBone = false;
+            foreach (var (childName, rigBone) in ShirtBoneMap)
+            {
+                Transform part = root.transform.Find(childName);
+                if (part == null) continue;
+                Transform targetBone = FindBone(rig, rigBone);
+                if (targetBone == null) continue;
+
+                part.SetParent(targetBone, false);
+                spawned.Add(part.gameObject);
+                matchedAnyBone = true;
+            }
+
+            if (matchedAnyBone)
+            {
+                Destroy(root);
+            }
+            else
+            {
+                Transform bodyBone = FindBone(rig, "body") ?? rig.transform;
+                root.transform.SetParent(bodyBone, false);
+                spawned.Add(root);
+            }
+
+            return spawned;
         }
 
         private static Transform FindBone(VRRig rig, string boneName)
@@ -315,6 +460,7 @@ namespace GorillaComputer.Screens
                 CosmeticSlot.Hat => FindBone(rig, "head") ?? (rig.headMesh != null ? rig.headMesh.transform : rig.transform),
                 CosmeticSlot.Holdable => FindBone(rig, "palm.01.R") ?? FindBone(rig, "hand.R") ?? (rig.rightHandTransform != null ? rig.rightHandTransform : rig.transform),
                 CosmeticSlot.Badge => FindBone(rig, "body") ?? rig.transform,
+                CosmeticSlot.Shirt => FindBone(rig, "body") ?? rig.transform,
                 _ => rig.transform
             };
         }
@@ -392,7 +538,6 @@ namespace GorillaComputer.Screens
                     bool showRight = _holdableHand == HandMode.Both || _holdableHand == HandMode.Right;
 
                     var holdableDes = asset.GetComponent<HoldableDescriptor>();
-                    Logging.Info($"[CosmeticsScreen] Equip holdable '{item.Name}': descriptor={(holdableDes != null ? holdableDes.Name : "NULL")}, palmL={(palmL != null ? palmL.name : "NULL")}, palmR={(palmR != null ? palmR.name : "NULL")}, mode={_holdableHand}");
                     if (holdableDes != null)
                     {
                         if (showLeft && holdableDes.leftHandObject != null && palmL != null)
@@ -424,6 +569,10 @@ namespace GorillaComputer.Screens
                         }
                         spawned.Add(inst);
                     }
+                }
+                else if (item.Slot == CosmeticSlot.Shirt)
+                {
+                    spawned.AddRange(SpawnShirtOnRig(rig, asset));
                 }
                 else
                 {
@@ -474,13 +623,77 @@ namespace GorillaComputer.Screens
         {
             foreach (CosmeticSlot slot in Enum.GetValues(typeof(CosmeticSlot))) UnequipSlot(slot);
             BroadcastNetworkedCosmetics();
+            SaveEquippedState();
+            OnCosmeticsChanged?.Invoke();
             _statusMessage = "Cleared all custom cosmetics.";
             UpdateScreen();
+        }
+
+        private void SaveOutfitPreset(int slotIndex)
+        {
+            string hat = _equippedNames.TryGetValue(CosmeticSlot.Hat, out var h) ? h : "";
+            string badge = _equippedNames.TryGetValue(CosmeticSlot.Badge, out var b) ? b : "";
+            string hold = _equippedNames.TryGetValue(CosmeticSlot.Holdable, out var hd) ? hd : "";
+            string mat = _equippedNames.TryGetValue(CosmeticSlot.Material, out var m) ? m : "";
+            string shirt = _equippedNames.TryGetValue(CosmeticSlot.Shirt, out var sh) ? sh : "";
+
+            string serialized = string.Join("|", hat, badge, hold, mat, shirt);
+            PlayerPrefs.SetString($"MonkeOS_Outfit_{slotIndex}", serialized);
+            PlayerPrefs.Save();
+            _statusMessage = $"Saved Outfit #{slotIndex + 1}!";
+        }
+
+        private void LoadOutfitPreset(int slotIndex)
+        {
+            string raw = PlayerPrefs.GetString($"MonkeOS_Outfit_{slotIndex}", "");
+            if (string.IsNullOrEmpty(raw))
+            {
+                _statusMessage = $"Outfit #{slotIndex + 1} is empty.";
+                return;
+            }
+
+            foreach (CosmeticSlot slot in Enum.GetValues(typeof(CosmeticSlot))) UnequipSlot(slot);
+
+            string[] parts = raw.Split('|');
+            CosmeticSlot[] order = [CosmeticSlot.Hat, CosmeticSlot.Badge, CosmeticSlot.Holdable, CosmeticSlot.Material, CosmeticSlot.Shirt];
+            int loadedCount = 0;
+            for (int i = 0; i < order.Length && i < parts.Length; i++)
+            {
+                string name = parts[i].Trim();
+                if (string.IsNullOrEmpty(name)) continue;
+                var item = _items.FirstOrDefault(it => it.Slot == order[i] && string.Equals(it.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (item != null)
+                {
+                    EquipItem(item);
+                    loadedCount++;
+                }
+            }
+
+            BroadcastNetworkedCosmetics();
+            SaveEquippedState();
+            OnCosmeticsChanged?.Invoke();
+            _statusMessage = $"Loaded Outfit #{slotIndex + 1} ({loadedCount} items)!";
         }
 
         public override string GetContent()
         {
             StringBuilder str = new();
+
+            if (_inPresetsMode)
+            {
+                str.AppendLine("<color=#ed6540>Outfit Presets (1-5)</color>");
+                str.AppendLine(_statusMessage).AppendLine();
+
+                for (int i = 0; i < PresetCount; i++)
+                {
+                    string raw = PlayerPrefs.GetString($"MonkeOS_Outfit_{i}", "");
+                    var activeParts = raw.Split('|').Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+                    string summary = activeParts.Count > 0 ? string.Join(", ", activeParts) : "(empty)";
+                    string marker = i == _selectedPreset ? "<color=#ed6540>></color> " : "  ";
+                    str.AppendLine($"{marker}[{i + 1}] {summary}");
+                }
+                return str.ToString();
+            }
 
             str.AppendLine($"Custom Cosmetics ({_items.Count}) | Hand: {_holdableHand}");
             str.AppendLine(_statusMessage).AppendLine();
@@ -501,6 +714,40 @@ namespace GorillaComputer.Screens
 
         public override void ProcessScreen(KeyBinding key)
         {
+            if (key == KeyBinding.option3)
+            {
+                _inPresetsMode = !_inPresetsMode;
+                UpdateScreen();
+                return;
+            }
+
+            if (_inPresetsMode)
+            {
+                if (key >= KeyBinding.one && key <= KeyBinding.five)
+                {
+                    _selectedPreset = (int)key - (int)KeyBinding.one;
+                    LoadOutfitPreset(_selectedPreset);
+                    UpdateScreen();
+                    return;
+                }
+
+                if (key == KeyBinding.enter)
+                {
+                    SaveOutfitPreset(_selectedPreset);
+                    UpdateScreen();
+                    return;
+                }
+
+                if (key == KeyBinding.delete)
+                {
+                    PlayerPrefs.DeleteKey($"MonkeOS_Outfit_{_selectedPreset}");
+                    PlayerPrefs.Save();
+                    _statusMessage = $"Cleared Outfit #{_selectedPreset + 1}.";
+                    UpdateScreen();
+                }
+                return;
+            }
+
             switch (key)
             {
                 case KeyBinding.one:
@@ -527,6 +774,7 @@ namespace GorillaComputer.Screens
                         var holdItem = _items.FirstOrDefault(i => i.Slot == CosmeticSlot.Holdable && i.Name == eqHold);
                         if (holdItem != null) EquipItem(holdItem);
                     }
+                    SaveEquippedState();
                     UpdateScreen();
                     break;
 

@@ -9,6 +9,7 @@ using GorillaNetworking;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
@@ -56,11 +57,46 @@ namespace GorillaComputer.Behaviours
         public bool InStartupMenu = true;
 
         public Sprite Wallpaper;
+        public Sprite DefaultWallpaper;
         public AudioClip KeyClickSmall, KeyClickLarge;
         public AudioClip ClassicClickSound;
         public GameObject ClassicMonitorPrefab;
 
         public bool IsClassicMode { get; private set; }
+        public bool AutoLockEnabled { get; private set; }
+        public int ScreenColorIndex { get; private set; }
+        public int KeyThemeIndex { get; private set; }
+        private float _lastInputTime;
+
+        private readonly List<ComputerKey> _allKeys = [];
+        private readonly List<(string Name, Sprite Sprite)> _customWallpapers = [];
+        private int _wallpaperIndex = 0;
+
+        private static readonly (string Name, Color Color)[] ScreenColorPresets =
+        [
+            ("Classic Dark", new Color(0.05f, 0.05f, 0.05f, 1f)),
+            ("Pure Black", new Color(0.01f, 0.01f, 0.01f, 1f)),
+            ("Midnight Blue", new Color(0.03f, 0.05f, 0.13f, 1f)),
+            ("Forest Green", new Color(0.02f, 0.09f, 0.04f, 1f)),
+            ("Crimson Dark", new Color(0.11f, 0.02f, 0.03f, 1f)),
+            ("Deep Purple", new Color(0.08f, 0.03f, 0.13f, 1f))
+        ];
+
+        private static readonly (string Name, string DeleteHex, string ArrowHex)[] KeyThemePresets =
+        [
+            ("Classic", "#8787e0", "#abdbab"),
+            ("Stealth", "#2a2a30", "#3a3a42"),
+            ("Neon Cyan", "#00bcd4", "#26c6da"),
+            ("Crimson Gold", "#d94646", "#e5b84b")
+        ];
+
+        public string CurrentScreenColorName => ScreenColorPresets[ScreenColorIndex % ScreenColorPresets.Length].Name;
+        public string CurrentKeyThemeName => KeyThemePresets[KeyThemeIndex % KeyThemePresets.Length].Name;
+        public string CurrentWallpaperName => _wallpaperIndex <= 0 || _wallpaperIndex > _customWallpapers.Count
+            ? "Default"
+            : _customWallpapers[_wallpaperIndex - 1].Name;
+        public int CustomWallpaperCount => _customWallpapers.Count;
+        public bool HasCustomWallpaper => _wallpaperIndex > 0 && _wallpaperIndex <= _customWallpapers.Count;
 
         public enum ClassicMenuState
         {
@@ -106,12 +142,21 @@ namespace GorillaComputer.Behaviours
             enabled = false;
 
             IsClassicMode = PlayerPrefs.GetInt("MonkeOS_ClassicMode", 0) == 1;
+            AutoLockEnabled = PlayerPrefs.GetInt("MonkeOS_AutoLock", 0) == 1;
+            _lastInputTime = Time.realtimeSinceStartup;
+            ScreenColorIndex = Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_ScreenColor", 0), 0, ScreenColorPresets.Length - 1);
+            KeyThemeIndex = Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_KeyTheme", 0), 0, KeyThemePresets.Length - 1);
+
+            var strayShirtStand = GameObject.Find("ShirtStand");
+            if (strayShirtStand != null) strayShirtStand.SetActive(false);
 
             UpdateChecker.CleanupOldFiles();
             _ = UpdateChecker.CheckForUpdatesAsync();
 
             var wallpaperTexture = await AssetLoader.GetWallpaperTexture();
-            Wallpaper = Sprite.Create(wallpaperTexture, new Rect(0, 0, wallpaperTexture.width, wallpaperTexture.height), Vector2.zero);
+            DefaultWallpaper = Sprite.Create(wallpaperTexture, new Rect(0, 0, wallpaperTexture.width, wallpaperTexture.height), Vector2.zero);
+            Wallpaper = DefaultWallpaper;
+            ReloadWallpapers(false);
 
             KeyClickSmall = await AssetLoader.LoadAsset<AudioClip>("Click");
             KeyClickLarge = await AssetLoader.LoadAsset<AudioClip>("ClickLarge");
@@ -123,9 +168,9 @@ namespace GorillaComputer.Behaviours
                 typeof(RoomScreen),
                 typeof(ModdedScreen),
                 typeof(MonkeForgeScreen),
-                typeof(MapsScreen),
                 typeof(CosmeticsScreen),
                 typeof(ThemeScreen),
+                typeof(NametagsScreen),
                 typeof(NameScreen),
                 typeof(ColourScreen),
                 typeof(TurnScreen),
@@ -244,13 +289,105 @@ namespace GorillaComputer.Behaviours
 
         public void ApplyLayoutMode()
         {
+            var presetColor = ScreenColorPresets[ScreenColorIndex % ScreenColorPresets.Length].Color;
+            bool useSolidModernColor = !HasCustomWallpaper && ScreenColorIndex != 0;
             foreach (var comp in ComputerStack)
             {
                 if (comp != null)
                 {
                     comp.ApplyLayoutMode(IsClassicMode);
+                    comp.ApplyAppearance(Wallpaper, presetColor, useSolidModernColor);
                 }
             }
+        }
+
+        public void ToggleAutoLock()
+        {
+            AutoLockEnabled = !AutoLockEnabled;
+            PlayerPrefs.SetInt("MonkeOS_AutoLock", AutoLockEnabled ? 1 : 0);
+            PlayerPrefs.Save();
+            _lastInputTime = Time.realtimeSinceStartup;
+        }
+
+        public void CycleScreenColor()
+        {
+            ScreenColorIndex = (ScreenColorIndex + 1) % ScreenColorPresets.Length;
+            PlayerPrefs.SetInt("MonkeOS_ScreenColor", ScreenColorIndex);
+            PlayerPrefs.Save();
+            ApplyLayoutMode();
+        }
+
+        public void CycleKeyTheme()
+        {
+            KeyThemeIndex = (KeyThemeIndex + 1) % KeyThemePresets.Length;
+            PlayerPrefs.SetInt("MonkeOS_KeyTheme", KeyThemeIndex);
+            PlayerPrefs.Save();
+            ApplyKeyThemeToAll();
+        }
+
+        private void ApplyKeyThemeToAll()
+        {
+            var preset = KeyThemePresets[KeyThemeIndex % KeyThemePresets.Length];
+            Color delColor = ColorUtility.TryParseHtmlString(preset.DeleteHex, out var d) ? d : new Color(0.529f, 0.529f, 0.878f, 1f);
+            Color arrColor = ColorUtility.TryParseHtmlString(preset.ArrowHex, out var a) ? a : new Color(0.671f, 0.859f, 0.671f, 1f);
+
+            for (int i = _allKeys.Count - 1; i >= 0; i--)
+            {
+                var k = _allKeys[i];
+                if (k == null)
+                {
+                    _allKeys.RemoveAt(i);
+                    continue;
+                }
+                if (k.Binding == KeyBinding.delete) k.SetKeyColor(delColor);
+                else if (k.Binding == KeyBinding.up || k.Binding == KeyBinding.down) k.SetKeyColor(arrColor);
+            }
+        }
+
+        public void ReloadWallpapers(bool applyNow = true)
+        {
+            _customWallpapers.Clear();
+            string dir = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "Wallpapers");
+            Directory.CreateDirectory(dir);
+
+            string[] exts = [".png", ".jpg", ".jpeg"];
+            var files = Directory.GetFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+                .Where(f => exts.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                .OrderBy(Path.GetFileName);
+
+            foreach (var file in files)
+            {
+                try
+                {
+                    var tex = new Texture2D(2, 2);
+                    if (tex.LoadImage(File.ReadAllBytes(file)))
+                    {
+                        var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.zero);
+                        _customWallpapers.Add((Path.GetFileNameWithoutExtension(file), sp));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logging.Warning($"Failed to load wallpaper '{file}': {ex.Message}");
+                }
+            }
+
+            string savedName = PlayerPrefs.GetString("MonkeOS_Wallpaper", "Default");
+            int foundIdx = _customWallpapers.FindIndex(w => string.Equals(w.Name, savedName, StringComparison.OrdinalIgnoreCase));
+            _wallpaperIndex = foundIdx >= 0 ? foundIdx + 1 : 0;
+            Wallpaper = _wallpaperIndex > 0 ? _customWallpapers[_wallpaperIndex - 1].Sprite : DefaultWallpaper;
+
+            if (applyNow) ApplyLayoutMode();
+        }
+
+        public void CycleWallpaper()
+        {
+            int total = _customWallpapers.Count + 1;
+            _wallpaperIndex = (_wallpaperIndex + 1) % total;
+            Wallpaper = _wallpaperIndex > 0 ? _customWallpapers[_wallpaperIndex - 1].Sprite : DefaultWallpaper;
+            PlayerPrefs.SetString("MonkeOS_Wallpaper", CurrentWallpaperName);
+            PlayerPrefs.Save();
+            ApplyLayoutMode();
         }
 
         public List<(string Label, ComputerScreen Screen)> GetClassicMainEntries()
@@ -291,6 +428,16 @@ namespace GorillaComputer.Behaviours
             }
 
             HandlePCKeyboardInput();
+            Screens.CosmeticsScreen.Instance?.TickBackground();
+
+            if (AutoLockEnabled && !InStartupMenu && Time.realtimeSinceStartup - _lastInputTime >= 60f)
+            {
+                InStartupMenu = true;
+                foreach (var comp in ComputerStack)
+                {
+                    if (comp != null) comp.RevealStartup(true);
+                }
+            }
         }
 
         private void OnGUI()
@@ -437,6 +584,7 @@ namespace GorillaComputer.Behaviours
 
         public void InitiateBindingAction(KeyBinding binding)
         {
+            _lastInputTime = Time.realtimeSinceStartup;
             if (!TryGetComputer(out var computer)) return;
 
             if (InStartupMenu)
@@ -729,6 +877,8 @@ namespace GorillaComputer.Behaviours
             };
 
             component.Initiate(Wallpaper, InStartupMenu);
+            var presetColor = ScreenColorPresets[ScreenColorIndex % ScreenColorPresets.Length].Color;
+            component.ApplyAppearance(Wallpaper, presetColor, !HasCustomWallpaper && ScreenColorIndex != 0);
 
             terminal.myFunctionText.gameObject.SetActive(false);
             terminal.myScreenText.gameObject.SetActive(false);
@@ -916,8 +1066,9 @@ namespace GorillaComputer.Behaviours
 
             Logging.Info($"Replacing {keyboardButtons.Length} keyboard buttons under {buttonParent.name}");
 
-            Color purpleDelete = ColorUtility.TryParseHtmlString("#8787e0", out Color p) ? p : new Color(0.529f, 0.529f, 0.878f, 1f);
-            Color greenArrow = ColorUtility.TryParseHtmlString("#abdbab", out Color g) ? g : new Color(0.671f, 0.859f, 0.671f, 1f);
+            var preset = KeyThemePresets[KeyThemeIndex % KeyThemePresets.Length];
+            Color purpleDelete = ColorUtility.TryParseHtmlString(preset.DeleteHex, out Color p) ? p : new Color(0.529f, 0.529f, 0.878f, 1f);
+            Color greenArrow = ColorUtility.TryParseHtmlString(preset.ArrowHex, out Color g) ? g : new Color(0.671f, 0.859f, 0.671f, 1f);
 
             for (int i = 0; i < keyboardButtons.Length; i++)
             {
@@ -926,6 +1077,7 @@ namespace GorillaComputer.Behaviours
                 var key = button.AddComponent<ComputerKey>();
                 key.Computer = computer;
                 key.ClickSound = key.Binding.IsFunctionKey() ? KeyClickLarge : KeyClickSmall;
+                _allKeys.Add(key);
 
                 if (key.Binding == KeyBinding.delete)
                 {

@@ -90,7 +90,7 @@ namespace WhoIsTalking
 
         private void LateUpdate()
         {
-            if (_rig == null || !_rig.gameObject.activeInHierarchy)
+            if (!WhoIsTalkingManager.TagsEnabled || _rig == null || !_rig.gameObject.activeInHierarchy)
             {
                 if (_label != null) _label.enabled = false;
                 if (_speakerIconObj != null) _speakerIconObj.SetActive(false);
@@ -100,7 +100,8 @@ namespace WhoIsTalking
             if (_label != null && !_label.enabled) _label.enabled = true;
 
             float rigScale = _rig.scaleFactor > 0.01f ? _rig.scaleFactor : 1f;
-            transform.localScale = Vector3.one * rigScale;
+            float userScale = WhoIsTalkingManager.CurrentScaleMultiplier;
+            transform.localScale = Vector3.one * (rigScale * userScale);
 
             Transform head = _rig.headMesh != null ? _rig.headMesh.transform : _rig.transform;
             transform.position = head.position + Vector3.up * (0.62f * rigScale);
@@ -128,7 +129,7 @@ namespace WhoIsTalking
             }
             string hexColor = ColorUtility.ToHtmlStringRGB(rigColor);
 
-            bool isSteam = _rig.IsItemAllowed("S. FIRST LOGIN");
+            bool isSteam = WhoIsTalkingManager.ShowPlatformBadge && _rig.IsItemAllowed("S. FIRST LOGIN");
             string steamTag = isSteam ? " <color=#66CCFF>(steam)</color>" : "";
 
             _label.text = $"<color=#{hexColor}>{playerName}</color>{steamTag}";
@@ -148,8 +149,9 @@ namespace WhoIsTalking
 
             if (_speakerIconObj != null)
             {
-                _speakerIconObj.SetActive(isTalking);
-                if (isTalking)
+                bool showSpeaker = WhoIsTalkingManager.VoiceIconEnabled && isTalking;
+                _speakerIconObj.SetActive(showSpeaker);
+                if (showSpeaker)
                 {
                     float targetScale = Mathf.Clamp(0.15f + loudnessVal * 0.35f, 0.15f, 0.25f);
                     _smoothPulse = Mathf.Lerp(_smoothPulse, targetScale, Time.deltaTime * 14f);

@@ -30,6 +30,7 @@ namespace GorillaComputer.Behaviours
 
         public GameObject ClassicMonitor;
         public TextMeshProUGUI ClassicText;
+        private RawImage _classicRawImage;
         private TextMeshProUGUI _modernOutdatedBadge;
         private TextMeshProUGUI _classicOutdatedBadge;
         private volatile bool _updateStateDirty;
@@ -113,6 +114,9 @@ namespace GorillaComputer.Behaviours
             StartupTimeHeader = UpgradeToTMP(StartupMenu.transform.Find("Time").GetComponent<Text>(), utopiumFont);
             StartupDateHeader = UpgradeToTMP(StartupMenu.transform.Find("Day").GetComponent<Text>(), utopiumFont);
             StartupLabel = UpgradeToTMP(StartupMenu.transform.Find("MainText").GetComponent<Text>(), utopiumFont);
+            StartupLabel.enableAutoSizing = true;
+            StartupLabel.fontSizeMin = 0.05f;
+            StartupLabel.fontSizeMax = StartupLabel.fontSize;
 
             MainMenu = Backdrop.transform.Find("Main Menu").gameObject;
             MainMenu.SetActive(false);
@@ -134,7 +138,14 @@ namespace GorillaComputer.Behaviours
                 {
                     var legacyLine = child.GetComponent<Text>();
                     if (legacyLine != null)
-                        FunctionLineText.Add(UpgradeToTMP(legacyLine, utopiumFont));
+                    {
+                        var lineTmp = UpgradeToTMP(legacyLine, utopiumFont);
+                        lineTmp.enableWordWrapping = false;
+                        lineTmp.enableAutoSizing = true;
+                        lineTmp.fontSizeMin = 0.05f;
+                        lineTmp.fontSizeMax = lineTmp.fontSize * 0.85f;
+                        FunctionLineText.Add(lineTmp);
+                    }
                 }
             }
 
@@ -197,7 +208,7 @@ namespace GorillaComputer.Behaviours
 
             if (_modernScreen != null)
             {
-                _modernOutdatedBadge = CreateOutdatedBadge(_modernScreen.transform, utopiumFont, 26f, new Vector2(0.65f, 0.90f), new Vector2(0.98f, 0.98f));
+                _modernOutdatedBadge = CreateOutdatedBadge(_modernScreen.transform, utopiumFont, 26f, new Vector2(0.76f, 0.91f), new Vector2(0.98f, 0.98f));
             }
 
             if (!startup)
@@ -265,6 +276,7 @@ namespace GorillaComputer.Behaviours
                 var rawImg = classicCanvas.GetComponentInChildren<RawImage>(true);
                 if (rawImg != null)
                 {
+                    _classicRawImage = rawImg;
                     rawImg.color = new Color(0.05f, 0.05f, 0.05f, 1f);
                     var bgRect = rawImg.rectTransform;
                     bgRect.anchorMin = Vector2.zero;
@@ -301,7 +313,7 @@ namespace GorillaComputer.Behaviours
                 if (ClassicText.fontSize <= 0f || ClassicText.fontSize > 60f)
                     ClassicText.fontSize = 24f;
 
-                _classicOutdatedBadge = CreateOutdatedBadge(classicCanvas.transform, utopium, 22f, new Vector2(0.65f, 0.90f), new Vector2(0.97f, 0.97f));
+                _classicOutdatedBadge = CreateOutdatedBadge(classicCanvas.transform, utopium, 22f, new Vector2(0.74f, 0.91f), new Vector2(0.97f, 0.97f));
             }
 
             // Spawn flat MonkeOS_CILogoQuad with clean 0..1 UVs and centered bold white CI-only badge
@@ -493,6 +505,9 @@ namespace GorillaComputer.Behaviours
             }
             tmp.text = "OUTDATED";
             tmp.fontSize = fontSize;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 0.05f;
+            tmp.fontSizeMax = fontSize;
             tmp.color = OutdatedRed;
             tmp.alignment = TextAlignmentOptions.TopRight;
             tmp.richText = true;
@@ -513,7 +528,8 @@ namespace GorillaComputer.Behaviours
 
         public void RefreshUpdateUI()
         {
-            bool showOutdated = UpdateChecker.IsOutdated && !UpdateChecker.UpdateCompleted;
+            bool showOutdated = UpdateChecker.IsOutdated && !UpdateChecker.UpdateCompleted &&
+                (Singleton<Main>.Instance == null || Singleton<Main>.Instance.InStartupMenu);
             if (_modernOutdatedBadge != null)
                 _modernOutdatedBadge.gameObject.SetActive(showOutdated);
             if (_classicOutdatedBadge != null)
@@ -588,6 +604,7 @@ namespace GorillaComputer.Behaviours
 
             Singleton<Main>.Instance.InStartupMenu = startup;
             ActivateMenuObjects(startup);
+            RefreshUpdateUI();
         }
 
         public void UpdateWallpaper(Sprite sprite)
@@ -599,6 +616,26 @@ namespace GorillaComputer.Behaviours
             }
 
             Backdrop.sprite = sprite;
+        }
+
+        public void ApplyAppearance(Sprite wallpaper, Color screenColor, bool useSolidScreenColor)
+        {
+            if (_classicRawImage != null)
+                _classicRawImage.color = screenColor;
+
+            if (Backdrop != null)
+            {
+                if (useSolidScreenColor)
+                {
+                    Backdrop.sprite = null;
+                    Backdrop.color = screenColor;
+                }
+                else
+                {
+                    if (wallpaper != null) Backdrop.sprite = wallpaper;
+                    Backdrop.color = Color.white;
+                }
+            }
         }
 
         public void ActivateMenuObjects(bool useStartupMenu)
