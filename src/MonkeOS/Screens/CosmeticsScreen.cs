@@ -487,7 +487,7 @@ namespace GorillaComputer.Screens
 
             if (_items.Count == 0)
             {
-                str.AppendLine("Folder: BepInEx/plugins/GorillaComputer/CustomCosmetics");
+                str.AppendLine("Folder: BepInEx/plugins/MonkeOS/CustomCosmetics");
                 return str.ToString();
             }
 

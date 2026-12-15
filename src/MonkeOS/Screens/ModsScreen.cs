@@ -55,7 +55,7 @@ namespace GorillaComputer.Screens
 
                 bool isSelected = i == selectedPluginIndex;
 
-                str.AppendLine($"{plugin.Metadata.Name}: {(plugin.Instance.enabled ? "<color=lime>E</color>" : "<color=red>D</color>")} {(isSelected ? "<" : "")}");
+                str.AppendLine($"{plugin.Metadata.Name}: {(plugin.Instance.enabled ? "<color=#00FF00>E</color>" : "<color=#FF4444>D</color>")} {(isSelected ? "<" : "")}");
             }
 
             return str.ToString();

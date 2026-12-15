@@ -68,7 +68,7 @@ namespace GorillaComputer.Screens
 
             if (!_pcPanelOpen) return;
 
-            GUI.Box(new Rect(10, 102, 260, 285), "GorillaComputer - Modded (PC)");
+            GUI.Box(new Rect(10, 102, 260, 285), "MonkeOS - Modded (PC)");
 
             float y = 128f;
             if (GUI.Button(new Rect(20, y, 240, 26), $"Modded Lobbies: {(IsModded ? "ON" : "OFF")}"))

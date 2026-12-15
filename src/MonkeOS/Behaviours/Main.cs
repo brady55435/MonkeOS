@@ -379,7 +379,7 @@ namespace GorillaComputer.Behaviours
 
             if (ScreenRegistry.Contains(newScreen))
             {
-                Logging.Warning($"Screen {newScreen.GetType().Name} is already included in GorillaComputer registry");
+                Logging.Warning($"Screen {newScreen.GetType().Name} is already included in MonkeOS registry");
                 return;
             }
 
@@ -609,7 +609,7 @@ namespace GorillaComputer.Behaviours
             }
 
             GameObject monitor = Instantiate(await AssetLoader.LoadAsset<GameObject>("Monitor"));
-            monitor.name = "GorillaComputer";
+            monitor.name = "MonkeOS";
 
             Transform transform = monitor.transform;
             transform.SetParent(computerTerminalScreen);
@@ -849,7 +849,7 @@ namespace GorillaComputer.Behaviours
 
         private void CreateKeyboardBase(Transform newKeyboard, Transform monitor)
         {
-            if (newKeyboard.Find("GorillaComputerKeyboardBase") != null) return;
+            if (newKeyboard.Find("MonkeOS_KeyboardBase") != null) return;
 
             var keys = newKeyboard.GetComponentsInChildren<GorillaKeyboardButton>(true);
             if (keys == null || keys.Length == 0) return;
@@ -868,7 +868,7 @@ namespace GorillaComputer.Behaviours
             Vector3 size = max - min;
 
             GameObject kbBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            kbBase.name = "GorillaComputerKeyboardBase";
+            kbBase.name = "MonkeOS_KeyboardBase";
             Destroy(kbBase.GetComponent<Collider>());
 
             kbBase.transform.SetParent(newKeyboard, false);

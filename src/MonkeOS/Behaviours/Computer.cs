@@ -142,16 +142,61 @@ namespace GorillaComputer.Behaviours
 
             Main = UpgradeToTMP(clientArea.Find("MainText").GetComponent<Text>(), utopiumFont);
             Summary = UpgradeToTMP(clientArea.Find("SummaryText").GetComponent<Text>(), utopiumFont);
+            Summary.enableAutoSizing = true;
+            Summary.fontSizeMin = 8f;
+            Summary.fontSizeMax = Summary.fontSize;
 
-            // Upgrade any remaining decorative legacy UI.Text labels under the Modern screen to crisp Utopium SDF
-            if (_modernScreen != null)
+            // Upgrade remaining UI.Text labels (excluding ClassicMonitor) and rebrand GorillaComputer -> MonkeOS
+            foreach (var remaining in transform.GetComponentsInChildren<Text>(true))
             {
-                foreach (var remaining in _modernScreen.GetComponentsInChildren<Text>(true))
+                if (remaining == null || !remaining.enabled) continue;
+                if (ClassicMonitor != null && remaining.transform.IsChildOf(ClassicMonitor.transform)) continue;
+
+                bool isBezelBrand = !string.IsNullOrEmpty(remaining.text) &&
+                    (remaining.text.IndexOf("GorillaComputer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     remaining.text.IndexOf("Gorilla Computer", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (isBezelBrand)
                 {
-                    if (remaining != null && remaining.enabled)
-                        UpgradeToTMP(remaining, utopiumFont);
+                    remaining.text = "MonkeOS";
                 }
 
+                var upgraded = UpgradeToTMP(remaining, utopiumFont);
+                if (isBezelBrand)
+                {
+                    upgraded.enableWordWrapping = false;
+                    upgraded.overflowMode = TextOverflowModes.Overflow;
+                    upgraded.alignment = TextAlignmentOptions.Center;
+                }
+            }
+
+            foreach (var tmpText in transform.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (tmpText == null) continue;
+                if (ClassicMonitor != null && tmpText.transform.IsChildOf(ClassicMonitor.transform)) continue;
+                if (!string.IsNullOrEmpty(tmpText.text) &&
+                    (tmpText.text.IndexOf("GorillaComputer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     tmpText.text.IndexOf("Gorilla Computer", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    tmpText.text = "MonkeOS";
+                    tmpText.enableWordWrapping = false;
+                    tmpText.overflowMode = TextOverflowModes.Overflow;
+                }
+            }
+
+            foreach (var meshText in transform.GetComponentsInChildren<TextMesh>(true))
+            {
+                if (meshText == null) continue;
+                if (ClassicMonitor != null && meshText.transform.IsChildOf(ClassicMonitor.transform)) continue;
+                if (!string.IsNullOrEmpty(meshText.text) &&
+                    (meshText.text.IndexOf("GorillaComputer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     meshText.text.IndexOf("Gorilla Computer", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    meshText.text = "MonkeOS";
+                }
+            }
+
+            if (_modernScreen != null)
+            {
                 _modernOutdatedBadge = CreateOutdatedBadge(_modernScreen.transform, utopiumFont, 26f, new Vector2(0.65f, 0.90f), new Vector2(0.98f, 0.98f));
             }
 

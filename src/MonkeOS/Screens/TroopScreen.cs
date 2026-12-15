@@ -65,7 +65,7 @@ namespace GorillaComputer.Screens
             }
             else
             {
-                str.Append("<color=grey>Troop queue inactive</color>");
+                str.Append("<color=#AAAAAA>Troop queue inactive</color>");
             }
 
             return str.ToString();
