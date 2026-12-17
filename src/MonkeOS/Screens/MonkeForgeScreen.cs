@@ -34,13 +34,14 @@ namespace GorillaComputer.Screens
             public string ShortDesc;
         }
 
-        private static readonly string[] SortModes = ["newest", "downloads", "updated"];
+        private static readonly string[] SortModes = ["newest", "downloads", "updated", "installed"];
         private int _sortIndex = 0;
         private int _page = 1;
         private int _selectedIndex = 0;
 
         private readonly List<ForgeMod> _mods = [];
         private readonly HashSet<string> _loadedInSession = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _sessionVersions = new(StringComparer.OrdinalIgnoreCase);
 
         private bool _isLoadingList = false;
         private bool _isDownloading = false;
@@ -69,11 +70,105 @@ namespace GorillaComputer.Screens
             return Directory.Exists(dir) && Directory.GetFiles(dir, "*.dll", SearchOption.AllDirectories).Length > 0;
         }
 
+        private string GetInstalledVersion(string guid)
+        {
+            if (string.IsNullOrEmpty(guid)) return null;
+            if (_sessionVersions.TryGetValue(guid, out string sv)) return sv;
+            if (Chainloader.PluginInfos.TryGetValue(guid, out var info) && info?.Metadata?.Version != null)
+                return info.Metadata.Version.ToString();
+            return null;
+        }
+
+        private bool IsUpdateAvailable(ForgeMod mod)
+        {
+            if (mod == null) return false;
+            string localStr = GetInstalledVersion(mod.Guid);
+            if (string.IsNullOrEmpty(localStr) || string.IsNullOrEmpty(mod.Version)) return false;
+            if (Version.TryParse(localStr.Trim().TrimStart('v', 'V'), out var localVer) &&
+                Version.TryParse(mod.Version.Trim().TrimStart('v', 'V'), out var remoteVer))
+            {
+                return remoteVer > localVer;
+            }
+            return false;
+        }
+
+        private static string FormatShortDesc(string rawDesc)
+        {
+            if (string.IsNullOrEmpty(rawDesc)) return string.Empty;
+            string clean = rawDesc.Replace("\r", " ").Replace("\n", " ").Replace("#", "").Replace("*", "").Trim();
+            return clean.Length > 70 ? clean.Substring(0, 70) + "..." : clean;
+        }
+
+        private IEnumerator FetchInstalledMods()
+        {
+            _statusMessage = "Checking installed mods on MonkeForge...";
+            UpdateScreen();
+
+            var candidateGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string guid in Chainloader.PluginInfos.Keys)
+                candidateGuids.Add(guid);
+            foreach (string guid in _loadedInSession)
+                candidateGuids.Add(guid);
+            if (Directory.Exists(MonkeForgeRoot))
+            {
+                foreach (string dir in Directory.GetDirectories(MonkeForgeRoot))
+                    candidateGuids.Add(Path.GetFileName(dir));
+            }
+
+            _mods.Clear();
+            int checkedCount = 0;
+
+            foreach (string guid in candidateGuids)
+            {
+                if (checkedCount >= 15) break;
+                if (string.IsNullOrWhiteSpace(guid)) continue;
+                checkedCount++;
+
+                string detailUrl = $"https://monkeforge.org/api/v1/mods/{Uri.EscapeDataString(guid)}";
+                using var req = UnityWebRequest.Get(detailUrl);
+                req.timeout = 8;
+                yield return req.SendWebRequest();
+
+                if (req.result != UnityWebRequest.Result.Success) continue;
+
+                try
+                {
+                    var item = JObject.Parse(req.downloadHandler.text);
+                    _mods.Add(new ForgeMod
+                    {
+                        Guid = item["guid"]?.ToString() ?? guid,
+                        Name = item["name"]?.ToString() ?? guid,
+                        Author = item["author"]?["name"]?.ToString() ?? "Unknown",
+                        Version = item["current_version"]?.ToString() ?? "?",
+                        Downloads = item["downloads"]?.Value<int>() ?? 0,
+                        Gated = item["gated"]?.Value<bool>() ?? false,
+                        PriceCents = item["price_cents"]?.Value<int>() ?? 0,
+                        ShortDesc = FormatShortDesc(item["description"]?.ToString())
+                    });
+                }
+                catch { }
+            }
+
+            _selectedIndex = 0;
+            _statusMessage = _mods.Count > 0
+                ? $"<color=green>Found {_mods.Count} installed MonkeForge mod(s)</color>"
+                : "No installed MonkeForge mods found.";
+            _isLoadingList = false;
+            UpdateScreen();
+        }
+
         private IEnumerator FetchModList()
         {
             if (_isLoadingList) yield break;
             _isLoadingList = true;
             string sort = SortModes[_sortIndex];
+
+            if (sort == "installed")
+            {
+                yield return FetchInstalledMods();
+                yield break;
+            }
+
             _statusMessage = $"Loading page {_page} ({sort})...";
             UpdateScreen();
 
@@ -232,13 +327,25 @@ namespace GorillaComputer.Screens
                 {
                     string tempZip = Path.Combine(modDir, "_download.zip");
                     File.WriteAllBytes(tempZip, bytes);
-                    ZipFile.ExtractToDirectory(tempZip, modDir, true);
+                    using (var archive = ZipFile.OpenRead(tempZip))
+                    {
+                        foreach (var entry in archive.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            string destPath = Path.GetFullPath(Path.Combine(modDir, entry.FullName));
+                            if (!destPath.StartsWith(Path.GetFullPath(modDir), StringComparison.OrdinalIgnoreCase)) continue;
+                            Directory.CreateDirectory(Path.GetDirectoryName(destPath));
+                            BackupLockedFile(destPath);
+                            entry.ExtractToFile(destPath, true);
+                        }
+                    }
                     File.Delete(tempZip);
                     dllPaths.AddRange(Directory.GetFiles(modDir, "*.dll", SearchOption.AllDirectories));
                 }
                 else
                 {
                     string dllPath = Path.Combine(modDir, filename);
+                    BackupLockedFile(dllPath);
                     File.WriteAllBytes(dllPath, bytes);
                     dllPaths.Add(dllPath);
                 }
@@ -254,6 +361,8 @@ namespace GorillaComputer.Screens
                 }
 
                 _loadedInSession.Add(mod.Guid);
+                if (!string.IsNullOrEmpty(mod.Version))
+                    _sessionVersions[mod.Guid] = mod.Version;
 
                 if (loadedCount > 0)
                 {
@@ -276,6 +385,14 @@ namespace GorillaComputer.Screens
 
             _isDownloading = false;
             UpdateScreen();
+        }
+
+        private static void BackupLockedFile(string filePath)
+        {
+            if (!File.Exists(filePath)) return;
+            string oldPath = filePath + ".old";
+            try { if (File.Exists(oldPath)) File.Delete(oldPath); } catch { }
+            try { File.Move(filePath, oldPath); } catch { }
         }
 
         private int HotLoadPluginDll(string dllPath, string fallbackGuid)
@@ -356,7 +473,13 @@ namespace GorillaComputer.Screens
 
             var sel = _mods[_selectedIndex];
             bool inst = IsInstalled(sel.Guid);
-            string tag = inst ? " <color=green>[INSTALLED]</color>" : (sel.Gated || sel.PriceCents > 0 ? " <color=yellow>[PAID]</color>" : "");
+            string instVer = GetInstalledVersion(sel.Guid);
+            bool upd = inst && IsUpdateAvailable(sel);
+            string tag = upd
+                ? $" <color=#ffdd55>[UPDATE v{instVer} -> v{sel.Version}]</color>"
+                : inst
+                    ? $" <color=green>[INSTALLED{(instVer != null ? $" v{instVer}" : "")}]</color>"
+                    : (sel.Gated || sel.PriceCents > 0 ? " <color=yellow>[PAID]</color>" : "");
 
             str.AppendLine($"Selected [{_selectedIndex + 1}/{_mods.Count}]: {sel.Name}{tag}");
             str.AppendLine($"By: {sel.Author} | v{sel.Version} | {sel.Downloads:n0} DLs");
@@ -369,7 +492,10 @@ namespace GorillaComputer.Screens
             {
                 var m = _mods[i];
                 string prefix = i == _selectedIndex ? "> " : "  ";
-                string mark = IsInstalled(m.Guid) ? " [ON]" : "";
+                bool mInst = IsInstalled(m.Guid);
+                string mark = mInst && IsUpdateAvailable(m)
+                    ? " <color=#ffdd55>[UPD]</color>"
+                    : (mInst ? " <color=green>[ON]</color>" : "");
                 str.AppendLine($"{prefix}{m.Name} (v{m.Version}){mark}");
             }
 

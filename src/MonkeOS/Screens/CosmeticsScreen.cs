@@ -2,6 +2,8 @@
 using GorillaComputer.Behaviours;
 using GorillaComputer.Models;
 using GorillaComputer.Tools;
+using GorillaLibrary.Extensions;
+using GorillaLibrary.Models;
 using Photon.Pun;
 using Photon.Realtime;
 using System;
@@ -59,16 +61,28 @@ namespace GorillaComputer.Screens
         private static string CosmeticsFolder => Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "CustomCosmetics");
         private static string ShirtsFolder => Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "Shirts");
 
-        private static readonly (string ChildName, string RigBone)[] ShirtBoneMap =
+        private static readonly (string ChildName, GorillaRigBone Bone)[] ShirtBoneMap =
         [
-            ("Body", "body"),
-            ("Head", "head"),
-            ("LeftUpperArm", "upper_arm.L"),
-            ("RightUpperArm", "upper_arm.R"),
-            ("LeftLowerArm", "forearm.L"),
-            ("RightLowerArm", "forearm.R"),
-            ("LeftHand", "hand.L"),
-            ("RightHand", "hand.R")
+            ("Body", GorillaRigBone.Body),
+            ("BodyObject", GorillaRigBone.Body),
+            ("Head", GorillaRigBone.Head),
+            ("HeadObject", GorillaRigBone.Head),
+            ("LeftUpper", GorillaRigBone.LeftUpperArm),
+            ("LeftUpperArm", GorillaRigBone.LeftUpperArm),
+            ("LUpperArm", GorillaRigBone.LeftUpperArm),
+            ("RightUpper", GorillaRigBone.RightUpperArm),
+            ("RightUpperArm", GorillaRigBone.RightUpperArm),
+            ("RUpperArm", GorillaRigBone.RightUpperArm),
+            ("LeftLower", GorillaRigBone.LeftLowerArm),
+            ("LeftLowerArm", GorillaRigBone.LeftLowerArm),
+            ("LLowerArm", GorillaRigBone.LeftLowerArm),
+            ("RightLower", GorillaRigBone.RightLowerArm),
+            ("RightLowerArm", GorillaRigBone.RightLowerArm),
+            ("RLowerArm", GorillaRigBone.RightLowerArm),
+            ("LeftHand", GorillaRigBone.LeftHand),
+            ("LHand", GorillaRigBone.LeftHand),
+            ("RightHand", GorillaRigBone.RightHand),
+            ("RHand", GorillaRigBone.RightHand)
         ];
 
         public void Awake()
@@ -110,6 +124,13 @@ namespace GorillaComputer.Screens
         {
             return item != null && _equippedNames.TryGetValue(item.Slot, out string current) &&
                    string.Equals(current, item.Name, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public CosmeticItem GetEquippedItem(CosmeticSlot slot)
+        {
+            if (!_equippedNames.TryGetValue(slot, out string name) || string.IsNullOrEmpty(name))
+                return null;
+            return _items.FirstOrDefault(i => i.Slot == slot && string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
         public void ToggleEquipItem(CosmeticItem item)
@@ -414,34 +435,53 @@ namespace GorillaComputer.Screens
         private static List<GameObject> SpawnShirtOnRig(VRRig rig, GameObject prefab)
         {
             var spawned = new List<GameObject>();
-            GameObject root = Instantiate(prefab);
-            foreach (var col in root.GetComponentsInChildren<Collider>(true)) Destroy(col);
-
             bool matchedAnyBone = false;
-            foreach (var (childName, rigBone) in ShirtBoneMap)
+
+            foreach (var (childName, bone) in ShirtBoneMap)
             {
-                Transform part = root.transform.Find(childName);
-                if (part == null) continue;
-                Transform targetBone = FindBone(rig, rigBone);
+                Transform child = prefab.transform.Find(childName);
+                if (child == null) continue;
+                if (child.childCount == 0 && child.GetComponents<Component>().Length <= 1) continue;
+
+                Transform targetBone = rig.GetBone(bone);
+                if (targetBone == null && bone == GorillaRigBone.Body)
+                    targetBone = FindBone(rig, "body");
                 if (targetBone == null) continue;
 
-                part.SetParent(targetBone, false);
-                spawned.Add(part.gameObject);
+                GameObject part = Instantiate(child.gameObject);
+                foreach (var col in part.GetComponentsInChildren<Collider>(true)) Destroy(col);
+                part.transform.SetParent(targetBone, false);
+                part.transform.localPosition = child.localPosition;
+                part.transform.localEulerAngles = child.localEulerAngles;
+                part.transform.localScale = child.localScale;
+
+                if (bone == GorillaRigBone.Head && (rig.isOfflineVRRig || rig.isLocal))
+                {
+                    SetLayerRecursively(part, 10);
+                }
+
+                spawned.Add(part);
                 matchedAnyBone = true;
             }
 
-            if (matchedAnyBone)
+            if (!matchedAnyBone)
             {
-                Destroy(root);
-            }
-            else
-            {
-                Transform bodyBone = FindBone(rig, "body") ?? rig.transform;
+                GameObject root = Instantiate(prefab);
+                foreach (var col in root.GetComponentsInChildren<Collider>(true)) Destroy(col);
+                Transform bodyBone = rig.GetBone(GorillaRigBone.Body) ?? FindBone(rig, "body") ?? rig.transform;
                 root.transform.SetParent(bodyBone, false);
                 spawned.Add(root);
             }
 
             return spawned;
+        }
+
+        private static void SetLayerRecursively(GameObject obj, int layer)
+        {
+            if (obj == null) return;
+            obj.layer = layer;
+            foreach (Transform t in obj.transform)
+                SetLayerRecursively(t.gameObject, layer);
         }
 
         private static Transform FindBone(VRRig rig, string boneName)

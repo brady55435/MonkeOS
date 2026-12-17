@@ -19,6 +19,14 @@ namespace GorillaComputer.Behaviours
     {
         protected abstract CosmeticsScreen.CosmeticSlot Slot { get; }
 
+        private static readonly string[] ShirtArmBoneNames =
+        [
+            "LeftUpper", "RightUpper", "LeftLower", "RightLower",
+            "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm",
+            "LUpperArm", "RUpperArm", "LLowerArm", "RLowerArm",
+            "LeftHand", "RightHand", "LHand", "RHand"
+        ];
+
         private readonly Dictionary<CosmeticWardrobeSelection, GameObject> _previews = [];
 
         public void Awake()
@@ -89,28 +97,27 @@ namespace GorillaComputer.Behaviours
                         holder.transform.localPosition = Slot switch
                         {
                             CosmeticsScreen.CosmeticSlot.Holdable => new Vector3(-0.2146f, 0.0349f, 0.0441f),
-                            CosmeticsScreen.CosmeticSlot.Shirt => new Vector3(0f, -0.05f, 0f),
+                            CosmeticsScreen.CosmeticSlot.Shirt => new Vector3(0f, -0.02f, 0f),
                             CosmeticsScreen.CosmeticSlot.Badge => new Vector3(0f, 0.16f, 0.05f),
                             _ => new Vector3(0f, 0.27f, 0.04f)
                         };
-                        holder.transform.localRotation = Quaternion.identity;
+                        if (Slot == CosmeticsScreen.CosmeticSlot.Shirt)
+                            holder.transform.rotation = GetUprightMannequinWorldRotation(selection.displayHead.transform);
+                        else
+                            holder.transform.localRotation = Quaternion.identity;
 
-                        GameObject preview = Instantiate(prefab, holder.transform, false);
-                        foreach (var col in preview.GetComponentsInChildren<Collider>(true)) Destroy(col);
-                        preview.transform.localPosition = Vector3.zero;
-                        preview.transform.localRotation = Slot == CosmeticsScreen.CosmeticSlot.Shirt
-                            ? Quaternion.Euler(0f, 180f, 0f)
-                            : Quaternion.identity;
-
+                        GameObject preview;
                         if (Slot == CosmeticsScreen.CosmeticSlot.Shirt)
                         {
-                            string[] armBones = ["LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand"];
-                            foreach (string bone in armBones)
-                            {
-                                var arm = preview.transform.Find(bone);
-                                if (arm != null) DestroyImmediate(arm.gameObject);
-                            }
+                            preview = InstantiateShirtBodyOnly(prefab, holder.transform);
                         }
+                        else
+                        {
+                            preview = Instantiate(prefab, holder.transform, false);
+                            preview.transform.localPosition = Vector3.zero;
+                            preview.transform.localRotation = Quaternion.identity;
+                        }
+                        foreach (var col in preview.GetComponentsInChildren<Collider>(true)) Destroy(col);
 
                         var renderers = preview.GetComponentsInChildren<Renderer>(true);
                         if (renderers.Length > 0)
@@ -135,7 +142,7 @@ namespace GorillaComputer.Behaviours
                             {
                                 float targetSize = Slot switch
                                 {
-                                    CosmeticsScreen.CosmeticSlot.Shirt => 0.22f,
+                                    CosmeticsScreen.CosmeticSlot.Shirt => 0.16f,
                                     CosmeticsScreen.CosmeticSlot.Hat => 0.20f,
                                     _ => 0.15f
                                 };
@@ -204,6 +211,48 @@ namespace GorillaComputer.Behaviours
                 if (kv.Value != null) Destroy(kv.Value);
             }
             _previews.Clear();
+        }
+
+        private static Quaternion GetUprightMannequinWorldRotation(Transform mannequin)
+        {
+            // Gorilla Tag's HeadModel is Blender Z-up: -mannequin.up points out of the monkey's chest/face.
+            Vector3 flatForward = Vector3.ProjectOnPlane(-mannequin.up, Vector3.up);
+            if (flatForward.sqrMagnitude < 0.001f)
+                flatForward = Vector3.ProjectOnPlane(mannequin.forward, Vector3.up);
+            if (flatForward.sqrMagnitude < 0.001f)
+                flatForward = Vector3.forward;
+            return Quaternion.LookRotation(flatForward.normalized, Vector3.up);
+        }
+
+        private static GameObject InstantiateShirtBodyOnly(GameObject prefab, Transform parent)
+        {
+            Transform bodyChild = prefab.transform.Find("Body") ?? prefab.transform.Find("BodyObject");
+            if (bodyChild != null && (bodyChild.childCount > 0 || bodyChild.GetComponents<Component>().Length > 1))
+            {
+                GameObject part = Instantiate(bodyChild.gameObject, parent, false);
+                part.transform.localPosition = bodyChild.localPosition;
+                part.transform.localRotation = bodyChild.localRotation;
+                part.transform.localScale = bodyChild.localScale;
+                return part;
+            }
+
+            GameObject preview = Instantiate(prefab, parent, false);
+            preview.transform.localPosition = Vector3.zero;
+            preview.transform.localRotation = Quaternion.identity;
+
+            foreach (string bone in ShirtArmBoneNames)
+            {
+                var arm = preview.transform.Find(bone);
+                if (arm != null) DestroyImmediate(arm.gameObject);
+            }
+
+            foreach (string headName in new[] { "Head", "HeadObject" })
+            {
+                var head = preview.transform.Find(headName);
+                if (head != null) DestroyImmediate(head.gameObject);
+            }
+
+            return preview;
         }
     }
 

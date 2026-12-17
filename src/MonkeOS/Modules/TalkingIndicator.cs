@@ -12,7 +12,7 @@ namespace WhoIsTalking
         private TextMeshPro _label;
         private GameObject _speakerIconObj;
         private SpriteRenderer _speakerRenderer;
-        private float _smoothPulse = 0.16f;
+        private float _smoothPulse = 0.12f;
 
         private static Sprite _speakerSprite;
         private static TMP_FontAsset _gtagFont;
@@ -79,8 +79,8 @@ namespace WhoIsTalking
 
             _speakerIconObj = new GameObject("SpeakerIcon");
             _speakerIconObj.transform.SetParent(transform, false);
-            _speakerIconObj.transform.localPosition = new Vector3(0f, 0.26f, 0f);
-            _speakerIconObj.transform.localScale = Vector3.one * 0.16f;
+            _speakerIconObj.transform.localPosition = new Vector3(0f, 0.15f, 0f);
+            _speakerIconObj.transform.localScale = Vector3.one * 0.12f;
 
             _speakerRenderer = _speakerIconObj.AddComponent<SpriteRenderer>();
             _speakerRenderer.sprite = _speakerSprite;
@@ -104,7 +104,7 @@ namespace WhoIsTalking
             transform.localScale = Vector3.one * (rigScale * userScale);
 
             Transform head = _rig.headMesh != null ? _rig.headMesh.transform : _rig.transform;
-            transform.position = head.position + Vector3.up * (0.62f * rigScale);
+            transform.position = head.position + Vector3.up * (0.36f * rigScale);
 
             Camera cam = Camera.current != null ? Camera.current : Camera.main;
             if (cam != null)
@@ -153,7 +153,7 @@ namespace WhoIsTalking
                 _speakerIconObj.SetActive(showSpeaker);
                 if (showSpeaker)
                 {
-                    float targetScale = Mathf.Clamp(0.15f + loudnessVal * 0.35f, 0.15f, 0.25f);
+                    float targetScale = Mathf.Clamp(0.12f + loudnessVal * 0.25f, 0.12f, 0.20f);
                     _smoothPulse = Mathf.Lerp(_smoothPulse, targetScale, Time.deltaTime * 14f);
                     _speakerIconObj.transform.localScale = Vector3.one * _smoothPulse;
                     if (_speakerRenderer != null) _speakerRenderer.color = Color.white;

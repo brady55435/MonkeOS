@@ -3,6 +3,7 @@ using GorillaComputer.Utilities;
 using GorillaNetworking;
 using GorillaTag;
 using HarmonyLib;
+using Photon.Pun;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,6 +48,9 @@ namespace GorillaComputer.Behaviours
         private float _textGlowValue = 0;
 
         private float _lastAutoRefresh;
+        private float _fpsTimer;
+        private int _fpsFrames;
+        private int _currentFps;
 
         public void Awake()
         {
@@ -545,6 +549,15 @@ namespace GorillaComputer.Behaviours
         {
             if (GTAppState.isQuitting) return;
 
+            _fpsFrames++;
+            _fpsTimer += Time.unscaledDeltaTime;
+            if (_fpsTimer >= 0.5f)
+            {
+                _currentFps = Mathf.RoundToInt(_fpsFrames / _fpsTimer);
+                _fpsFrames = 0;
+                _fpsTimer = 0f;
+            }
+
             if (_updateStateDirty)
             {
                 _updateStateDirty = false;
@@ -574,7 +587,13 @@ namespace GorillaComputer.Behaviours
 
             int globalPlayerCount = regionData == null || regionData.Length == 0 ? 0 : regionData.Select(rd => rd.playersInRegion).Sum();
 
-            StartupLabel.text = $"Players Online: {globalPlayerCount:n0} - Recent Bans: {recentUserBans:n0}{(isSafeAccount ? "\n<color=red>Managed Account: Some settings may be disabled</color>" : "")}{GetStartupUpdateBanner()}";
+            string pingStr = PhotonNetwork.IsConnected ? $"{PhotonNetwork.GetPing()}ms" : "--";
+            string roomStr = PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom != null
+                ? $"{PhotonNetwork.CurrentRoom.Name} ({PhotonNetwork.CurrentRoom.PlayerCount}/{PhotonNetwork.CurrentRoom.MaxPlayers})"
+                : "Not in Room";
+            string statsLine = $"\n<color=#a8d8ff>FPS: {_currentFps}  |  Ping: {pingStr}  |  Room: {roomStr}</color>";
+
+            StartupLabel.text = $"Players Online: {globalPlayerCount:n0} - Recent Bans: {recentUserBans:n0}{statsLine}{(isSafeAccount ? "\n<color=red>Managed Account: Some settings may be disabled</color>" : "")}{GetStartupUpdateBanner()}";
 
             if (Singleton<Main>.Instance != null && Singleton<Main>.Instance.IsClassicMode && ClassicText != null)
             {
