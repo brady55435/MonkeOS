@@ -17,9 +17,13 @@ namespace GorillaComputer
         {
             TiedLogger = Logger;
 
-            gameObject.AddComponent<WhoIsTalkingManager>();
-
-            GorillaTagger.OnPlayerSpawned(() => new GameObject(typeof(Main).FullName).AddComponent<Main>());
+            GorillaTagger.OnPlayerSpawned(() =>
+            {
+                new GameObject(typeof(Main).FullName).AddComponent<Main>();
+                var tagMgr = new GameObject("MonkeOS_WhoIsTalking");
+                DontDestroyOnLoad(tagMgr);
+                tagMgr.AddComponent<WhoIsTalkingManager>();
+            });
             Harmony.CreateAndPatchAll(GetType().Assembly, Constants.GUID);
 
             Logger.LogInfo($"{Constants.Name} v{Constants.Version} loaded!");

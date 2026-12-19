@@ -29,6 +29,7 @@ namespace WhoIsTalking
             ShowHz = PlayerPrefs.GetInt("MonkeOS_ShowHz", 1) == 1;
             HighlightModders = PlayerPrefs.GetInt("MonkeOS_HighlightModders", 1) == 1;
             TagScaleIndex = Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_TagScale", 1), 0, ScaleValues.Length - 1);
+            GorillaComputer.Tools.Logging.Info("[WhoIsTalking] Manager initialized!");
         }
 
         public static void SetTagsEnabled(bool value)
@@ -104,6 +105,7 @@ namespace WhoIsTalking
                 var indicator = obj.AddComponent<TalkingIndicator>();
                 indicator.Initialize(rig);
                 _indicators[rig] = indicator;
+                GorillaComputer.Tools.Logging.Info($"[WhoIsTalking] Attached nametag to rig '{rig.name}' ({rig.playerNameVisible})");
             }
         }
     }

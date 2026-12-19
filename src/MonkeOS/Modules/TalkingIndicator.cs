@@ -3,7 +3,6 @@ using Photon.Realtime;
 using Photon.Voice.PUN;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace WhoIsTalking
 {
@@ -92,26 +91,14 @@ namespace WhoIsTalking
             _speakerIconObj.SetActive(false);
         }
 
-        private void OnEnable()
+        private static Camera ResolveActiveCamera()
         {
-            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
-        }
-
-        private void OnDisable()
-        {
-            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
-        }
-
-        private void OnDestroy()
-        {
-            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
-        }
-
-        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
-        {
-            if (cam == null || !WhoIsTalkingManager.TagsEnabled || _label == null || !_label.enabled)
-                return;
-            transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+            foreach (var c in Camera.allCameras)
+            {
+                if (c != null && c.isActiveAndEnabled && c.targetTexture == null && c != Camera.main)
+                    return c;
+            }
+            return Camera.main;
         }
 
         private void LateUpdate()
@@ -138,7 +125,7 @@ namespace WhoIsTalking
             float heightOffset = HasHatEquipped() ? 0.52f : 0.36f;
             transform.position = head.position + Vector3.up * (heightOffset * rigScale);
 
-            Camera cam = Camera.current != null ? Camera.current : Camera.main;
+            Camera cam = ResolveActiveCamera();
             if (cam != null)
             {
                 transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
