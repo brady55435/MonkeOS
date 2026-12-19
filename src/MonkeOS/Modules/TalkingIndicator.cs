@@ -1,6 +1,9 @@
-﻿using Photon.Voice.PUN;
+﻿using Photon.Pun;
+using Photon.Realtime;
+using Photon.Voice.PUN;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace WhoIsTalking
 {
@@ -16,6 +19,7 @@ namespace WhoIsTalking
 
         private static Sprite _speakerSprite;
         private static TMP_FontAsset _gtagFont;
+        private static readonly System.Reflection.FieldInfo _fpsField = HarmonyLib.AccessTools.Field(typeof(VRRig), "fps");
 
         private static TMP_FontAsset ResolveGtagFont(VRRig rig)
         {
@@ -88,6 +92,28 @@ namespace WhoIsTalking
             _speakerIconObj.SetActive(false);
         }
 
+        private void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        }
+
+        private void OnDestroy()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam == null || !WhoIsTalkingManager.TagsEnabled || _label == null || !_label.enabled)
+                return;
+            transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+        }
+
         private void LateUpdate()
         {
             if (!WhoIsTalkingManager.TagsEnabled || _rig == null || !_rig.gameObject.activeInHierarchy)
@@ -98,13 +124,19 @@ namespace WhoIsTalking
             }
 
             if (_label != null && !_label.enabled) _label.enabled = true;
+            if (_label != null && _label.font == null)
+            {
+                var f = ResolveGtagFont(_rig);
+                if (f != null) _label.font = f;
+            }
 
             float rigScale = _rig.scaleFactor > 0.01f ? _rig.scaleFactor : 1f;
             float userScale = WhoIsTalkingManager.CurrentScaleMultiplier;
             transform.localScale = Vector3.one * (rigScale * userScale);
 
             Transform head = _rig.headMesh != null ? _rig.headMesh.transform : _rig.transform;
-            transform.position = head.position + Vector3.up * (0.36f * rigScale);
+            float heightOffset = HasHatEquipped() ? 0.52f : 0.36f;
+            transform.position = head.position + Vector3.up * (heightOffset * rigScale);
 
             Camera cam = Camera.current != null ? Camera.current : Camera.main;
             if (cam != null)
@@ -128,11 +160,27 @@ namespace WhoIsTalking
                 rigColor = Color.Lerp(rigColor, Color.white, 0.35f);
             }
             string hexColor = ColorUtility.ToHtmlStringRGB(rigColor);
+            if (WhoIsTalkingManager.HighlightModders && IsPlayerModding())
+            {
+                hexColor = "FF3333";
+            }
 
-            bool isSteam = WhoIsTalkingManager.ShowPlatformBadge && _rig.IsItemAllowed("S. FIRST LOGIN");
+            bool isSteam = false;
+            if (WhoIsTalkingManager.ShowPlatformBadge)
+            {
+                try { isSteam = _rig.IsItemAllowed("S. FIRST LOGIN"); } catch { isSteam = false; }
+            }
             string steamTag = isSteam ? " <color=#66CCFF>(steam)</color>" : "";
 
-            _label.text = $"<color=#{hexColor}>{playerName}</color>{steamTag}";
+            int hz = 0;
+            if (WhoIsTalkingManager.ShowHz && _fpsField != null)
+            {
+                try { hz = (int)_fpsField.GetValue(_rig); } catch { hz = 0; }
+            }
+            bool showHzLine = WhoIsTalkingManager.ShowHz && hz > 0;
+            string hzLine = showHzLine ? $"<size=72%><color=#FFFFFF>{hz}Hz</color></size>\n" : "";
+
+            _label.text = $"{hzLine}<color=#{hexColor}>{playerName}</color>{steamTag}";
 
             if (_loudness == null)
             {
@@ -149,6 +197,7 @@ namespace WhoIsTalking
 
             if (_speakerIconObj != null)
             {
+                _speakerIconObj.transform.localPosition = new Vector3(0f, showHzLine ? 0.21f : 0.15f, 0f);
                 bool showSpeaker = WhoIsTalkingManager.VoiceIconEnabled && isTalking;
                 _speakerIconObj.SetActive(showSpeaker);
                 if (showSpeaker)
@@ -159,6 +208,74 @@ namespace WhoIsTalking
                     if (_speakerRenderer != null) _speakerRenderer.color = Color.white;
                 }
             }
+        }
+
+        private static readonly string[] ModMenuPropSignatures =
+        [
+            "iimenu", "stupid", "modmenu", "cheat", "genesis", "elux", "shiba",
+            "obsidian", "violet", "jupiter", "steal", "voidmenu", "kman", "nxo",
+            "malachi", "goldentrophy", "hamburbur", "chaotic", "prism"
+        ];
+
+        private bool IsPlayerModding()
+        {
+            if (!PhotonNetwork.InRoom || _rig?.Creator == null) return false;
+            try
+            {
+                var creator = _rig.Creator;
+                Player photonPlayer = null;
+                foreach (var p in PhotonNetwork.PlayerList)
+                {
+                    if (p != null && (p.UserId == creator.UserId || p.ActorNumber == creator.ActorNumber))
+                    {
+                        photonPlayer = p;
+                        break;
+                    }
+                }
+                if (photonPlayer?.CustomProperties == null || photonPlayer.CustomProperties.Count == 0)
+                    return false;
+
+                foreach (var keyObj in photonPlayer.CustomProperties.Keys)
+                {
+                    if (keyObj is not string key || string.IsNullOrEmpty(key) || key == "didTutorial") continue;
+                    string keyLower = key.ToLowerInvariant();
+                    string valLower = photonPlayer.CustomProperties[keyObj] is string s ? s.ToLowerInvariant() : string.Empty;
+
+                    foreach (string sig in ModMenuPropSignatures)
+                    {
+                        if (keyLower.Contains(sig) || (!string.IsNullOrEmpty(valLower) && valLower.Contains(sig)))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private bool HasHatEquipped()
+        {
+            if (_rig == null) return false;
+            try
+            {
+                if (_rig.cosmeticSet?.items != null)
+                {
+                    foreach (var item in _rig.cosmeticSet.items)
+                    {
+                        if (!item.isNullItem && item.itemCategory == GorillaNetworking.CosmeticsController.CosmeticCategory.Hat)
+                            return true;
+                    }
+                }
+                if (_rig.inTryOnRoom && _rig.tryOnSet?.items != null)
+                {
+                    foreach (var item in _rig.tryOnSet.items)
+                    {
+                        if (!item.isNullItem && item.itemCategory == GorillaNetworking.CosmeticsController.CosmeticCategory.Hat)
+                            return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
         }
 
         private static Sprite CreateSpeakerSprite()

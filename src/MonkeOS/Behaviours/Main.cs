@@ -971,6 +971,22 @@ namespace GorillaComputer.Behaviours
                 bool isCoc = upper.Contains("CODE OF CONDUCT") || upper.Contains("WELCOME TO GORILLA TAG");
                 if (!isMotd && !isCoc) continue;
 
+                if (isCoc)
+                {
+                    Vector3 cocWorldPos = tmp.transform.position;
+                    foreach (var cocMr in treeRoom.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (cocMr == null || !cocMr.gameObject.name.StartsWith("UnityTempFile-")) continue;
+                        Bounds padded = cocMr.bounds;
+                        padded.Expand(0.35f);
+                        if (padded.Contains(cocWorldPos) && cocMr.bounds.size.magnitude < 8f)
+                        {
+                            cocMr.gameObject.SetActive(false);
+                            Logging.Info($"Hid Stump COC board mesh dynamically: {cocMr.gameObject.name}");
+                        }
+                    }
+                }
+
                 if (tmp.transform.Find("BoardBacking") != null) continue;
 
                 GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -979,11 +995,14 @@ namespace GorillaComputer.Behaviours
 
                 board.transform.SetParent(tmp.transform, false);
                 Vector2 rectSize = tmp.rectTransform != null ? tmp.rectTransform.rect.size : new Vector2(2f, 1.5f);
-                float w = Mathf.Max(rectSize.x * 1.08f, 1f);
-                float h = Mathf.Max(rectSize.y * 1.08f, 1f);
-                board.transform.localPosition = new Vector3(0f, 0f, 0.04f);
+                float w = Mathf.Max(rectSize.x * (isCoc ? 1.12f : 1.08f), 1f);
+                float h = Mathf.Max(rectSize.y * (isCoc ? 1.28f : 1.08f), 1f);
+                float yOffset = isCoc ? -rectSize.y * 0.04f : 0f;
+                float zOffset = isCoc ? 0.02f : 0.04f;
+                float zScale = isCoc ? 0.02f : 0.04f;
+                board.transform.localPosition = new Vector3(0f, yOffset, zOffset);
                 board.transform.localRotation = Quaternion.identity;
-                board.transform.localScale = new Vector3(w, h, 0.04f);
+                board.transform.localScale = new Vector3(w, h, zScale);
 
                 var mr = board.GetComponent<MeshRenderer>();
                 var mat = new Material(unlitShader);

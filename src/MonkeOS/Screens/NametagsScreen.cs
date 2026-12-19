@@ -8,7 +8,7 @@ namespace GorillaComputer.Screens
     internal class NametagsScreen : ComputerScreen
     {
         public override string Title => "Nametags";
-        public override string Summary => "[1] Tags | [2] Voice Icon\n[3] Platform | [4] Tag Size";
+        public override string Summary => "[1] Tags | [2] Voice | [3] Platform\n[4] Size | [5] Hz | [6] Modder Red";
 
         public override string GetContent()
         {
@@ -21,6 +21,8 @@ namespace GorillaComputer.Screens
             sb.AppendLine($"  [2] Voice Speaker Icon: {ToggleStr(WhoIsTalkingManager.VoiceIconEnabled)}");
             sb.AppendLine($"  [3] (steam) Badge:      {ToggleStr(WhoIsTalkingManager.ShowPlatformBadge)}");
             sb.AppendLine($"  [4] Tag Size:           <color=#66CCFF>{WhoIsTalkingManager.CurrentScaleName}</color>");
+            sb.AppendLine($"  [5] Player Hz/FPS:      {ToggleStr(WhoIsTalkingManager.ShowHz)}");
+            sb.AppendLine($"  [6] Modder Red Tag:     {ToggleStr(WhoIsTalkingManager.HighlightModders)}");
             sb.AppendLine();
             sb.AppendLine("Settings are saved automatically.");
 
@@ -48,6 +50,16 @@ namespace GorillaComputer.Screens
 
                 case KeyBinding.four:
                     WhoIsTalkingManager.CycleTagScale();
+                    UpdateScreen();
+                    break;
+
+                case KeyBinding.five:
+                    WhoIsTalkingManager.SetShowHz(!WhoIsTalkingManager.ShowHz);
+                    UpdateScreen();
+                    break;
+
+                case KeyBinding.six:
+                    WhoIsTalkingManager.SetHighlightModders(!WhoIsTalkingManager.HighlightModders);
                     UpdateScreen();
                     break;
             }
