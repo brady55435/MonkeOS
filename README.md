@@ -1,7 +1,7 @@
 <img width="1920" height="1080" alt="MonkeOS-v2 0 0-Banner" src="https://github.com/user-attachments/assets/19238e69-bb16-4c39-bae9-c16ea550bfcd" />
 
 
-# MonkeOS v2.2.4
+# MonkeOS v2.2.5
 
 A standalone Gorilla Tag PCVR computer upgrade built on **GorillaLibrary**, featuring instant switching between **Classic CI** and **MonkeOS** monitor themes, custom wallpapers & keyboard themes, a lightweight ComputerInterface mod API bridge, modded lobbies, room favorites & player muting, live MonkeForge downloads, custom cosmetics with outfit presets, and customizable floating nametags.
 
@@ -46,7 +46,7 @@ Customize your computer anytime from the **Theme** tab (saved automatically):
 
 1. Install **BepInEx 5** into your Gorilla Tag directory.
 2. Install **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/latest)** (`GorillaLibrary.dll` and `GorillaLibrary.Wardrobe.dll`) into `Gorilla Tag/BepInEx/plugins/GorillaLibrary/`.
-3. Download **`MonkeOS-v2.2.4.zip`** from [Releases](https://github.com/brady55435/MonkeOS/releases) and extract **`MonkeOS.dll`** and **`CustomCosmetics.dll`** into:
+3. Download **`MonkeOS-v2.2.5.zip`** from [Releases](https://github.com/brady55435/MonkeOS/releases) and extract **`MonkeOS.dll`** and **`CustomCosmetics.dll`** into:
    ```
    Gorilla Tag/BepInEx/plugins/MonkeOS/
    ```
@@ -113,7 +113,7 @@ External BepInEx mods targeting `IComputerModEntry` or `IComputerViewEntry` are 
 
 ## Credits & License
 
-MonkeOS v2.2.4 is licensed under the **[MIT License](LICENSE)**.
+MonkeOS v2.2.5 is licensed under the **[MIT License](LICENSE)**.
 
 Thanks to the Gorilla Tag modding community projects that inspired and support MonkeOS:
 
