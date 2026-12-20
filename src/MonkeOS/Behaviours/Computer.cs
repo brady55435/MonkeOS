@@ -518,21 +518,37 @@ namespace GorillaComputer.Behaviours
             tmp.enableWordWrapping = false;
             tmp.raycastTarget = false;
 
-            badgeObj.SetActive(UpdateChecker.IsOutdated && !UpdateChecker.UpdateCompleted);
+            badgeObj.SetActive(UpdateChecker.AnyUpdateAvailable);
             return tmp;
         }
 
         private static string GetStartupUpdateBanner()
         {
-            if (!UpdateChecker.IsOutdated) return string.Empty;
-            if (UpdateChecker.IsUpdating || UpdateChecker.UpdateCompleted || !string.IsNullOrEmpty(UpdateChecker.StatusMessage))
-                return $"\n<color=#9be68a>{UpdateChecker.StatusMessage}</color>";
-            return $"\n<color=#ff4444>UPDATE AVAILABLE: v{UpdateChecker.LatestVersion}</color>\n<color=#ffdd55>Press [OPTION 4] to update  |  Any other key to skip</color>";
+            if (!UpdateChecker.HasAnyUpdateBanner) return string.Empty;
+
+            var sb = new System.Text.StringBuilder();
+            if (UpdateChecker.IsOutdated)
+            {
+                if (UpdateChecker.IsUpdating || UpdateChecker.UpdateCompleted || !string.IsNullOrEmpty(UpdateChecker.StatusMessage))
+                    sb.Append($"\n<color=#9be68a>{UpdateChecker.StatusMessage}</color>");
+                else
+                    sb.Append($"\n<color=#ff4444>UPDATE AVAILABLE: v{UpdateChecker.LatestVersion}</color>\n<color=#ffdd55>Press [OPTION 4] to update  |  Any other key to skip</color>");
+            }
+
+            if (UpdateChecker.GorillaLibOutdated)
+            {
+                if (UpdateChecker.IsUpdatingGorillaLib || UpdateChecker.GorillaLibUpdateCompleted || !string.IsNullOrEmpty(UpdateChecker.GorillaLibStatusMessage))
+                    sb.Append($"\n<color=#9be68a>{UpdateChecker.GorillaLibStatusMessage}</color>");
+                else
+                    sb.Append($"\n<color=#ff4444>GORILLALIBRARY UPDATE: v{UpdateChecker.GorillaLibLatestVersion}</color>\n<color=#ffdd55>Press [OPTION 3] to update GorillaLib  |  Any other key to skip</color>");
+            }
+
+            return sb.ToString();
         }
 
         public void RefreshUpdateUI()
         {
-            bool showOutdated = UpdateChecker.IsOutdated && !UpdateChecker.UpdateCompleted &&
+            bool showOutdated = UpdateChecker.AnyUpdateAvailable &&
                 (Singleton<Main>.Instance == null || Singleton<Main>.Instance.InStartupMenu);
             if (_modernOutdatedBadge != null)
                 _modernOutdatedBadge.gameObject.SetActive(showOutdated);
@@ -728,10 +744,10 @@ namespace GorillaComputer.Behaviours
                     sb.AppendLine($"{StartupTimeHeader.text}  -  {StartupDateHeader?.text}");
                 if (StartupLabel != null && !string.IsNullOrEmpty(StartupLabel.text))
                     sb.AppendLine(StartupLabel.text);
-                else if (UpdateChecker.IsOutdated)
+                else if (UpdateChecker.HasAnyUpdateBanner)
                     sb.AppendLine(GetStartupUpdateBanner().TrimStart('\n'));
                 sb.AppendLine();
-                if (!UpdateChecker.IsOutdated)
+                if (!UpdateChecker.HasAnyUpdateBanner)
                     sb.AppendLine("<color=#ffffff80>Press any key to continue...</color>");
                 ClassicText.text = sb.ToString();
                 return;

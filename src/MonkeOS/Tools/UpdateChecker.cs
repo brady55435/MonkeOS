@@ -15,6 +15,8 @@ namespace GorillaComputer.Tools
             $"https://monkeforge.org/api/v1/mods/{Uri.EscapeDataString(Constants.GUID)}";
 
         private const string AllowedDownloadPrefix = "https://monkeforge.org/api/v1/downloads/";
+        private const string GorillaLibReleasesApiUrl = "https://api.github.com/repos/GorillaTagModdingHub/GorillaLibrary/releases/latest";
+        private const string AllowedGorillaLibDownloadPrefix = "https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/download/";
 
         private static readonly HttpClient Http = CreateHttpClient();
         private static string _downloadUrl;
@@ -22,11 +24,26 @@ namespace GorillaComputer.Tools
         private static string _downloadFilename;
         private static string _expectedSha256;
 
+        private static string _gorillaLibMainUrl;
+        private static string _gorillaLibWardrobeUrl;
+        private static string _gorillaLibDir;
+
         public static string LatestVersion { get; private set; }
         public static bool IsOutdated { get; private set; }
         public static bool IsUpdating { get; private set; }
         public static bool UpdateCompleted { get; private set; }
         public static string StatusMessage { get; private set; }
+
+        public static string GorillaLibLatestVersion { get; private set; }
+        public static bool GorillaLibOutdated { get; private set; }
+        public static bool IsUpdatingGorillaLib { get; private set; }
+        public static bool GorillaLibUpdateCompleted { get; private set; }
+        public static string GorillaLibStatusMessage { get; private set; }
+
+        public static bool AnyUpdateAvailable =>
+            (IsOutdated && !UpdateCompleted) || (GorillaLibOutdated && !GorillaLibUpdateCompleted);
+
+        public static bool HasAnyUpdateBanner => IsOutdated || GorillaLibOutdated;
 
         public static event Action OnStateChanged;
 
@@ -75,11 +92,74 @@ namespace GorillaComputer.Tools
             }
         }
 
+        private static bool IsValidGorillaLibDownloadUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return false;
+            if (!url.StartsWith(AllowedGorillaLibDownloadPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri)) return false;
+            return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool GetGorillaLibInfo(out Version currentVersion, out string directory)
+        {
+            currentVersion = null;
+            directory = null;
+
+            try
+            {
+                foreach (var info in BepInEx.Bootstrap.Chainloader.PluginInfos.Values)
+                {
+                    if (info?.Metadata == null) continue;
+                    string name = info.Metadata.Name ?? string.Empty;
+                    string guid = info.Metadata.GUID ?? string.Empty;
+                    if (string.Equals(name, "GorillaLibrary", StringComparison.OrdinalIgnoreCase) ||
+                        guid.IndexOf("gorillalibrary", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        currentVersion = info.Metadata.Version;
+                        directory = string.IsNullOrEmpty(info.Location) ? null : Path.GetDirectoryName(info.Location);
+                        if (currentVersion != null && !string.IsNullOrEmpty(directory))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    var asmName = asm.GetName();
+                    if (string.Equals(asmName.Name, "GorillaLibrary", StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentVersion = asmName.Version;
+                        directory = string.IsNullOrEmpty(asm.Location) ? null : Path.GetDirectoryName(asm.Location);
+                        if (currentVersion != null && !string.IsNullOrEmpty(directory))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+
+            return false;
+        }
+
         public static void CleanupOldFiles()
+        {
+            string dir = GetPluginDirectory();
+            CleanupOldFilesInDirectory(dir);
+
+            if (GetGorillaLibInfo(out _, out string libDir) &&
+                !string.Equals(libDir, dir, StringComparison.OrdinalIgnoreCase))
+            {
+                CleanupOldFilesInDirectory(libDir);
+            }
+        }
+
+        private static void CleanupOldFilesInDirectory(string dir)
         {
             try
             {
-                string dir = GetPluginDirectory();
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
 
                 foreach (string oldFile in Directory.GetFiles(dir, "*.old", SearchOption.TopDirectoryOnly))
@@ -259,6 +339,117 @@ namespace GorillaComputer.Tools
 
                 using var fileStream = File.Create(targetPath);
                 sourceStream.CopyTo(fileStream);
+            }
+        }
+
+        public static async Task CheckForGorillaLibUpdatesAsync()
+        {
+            try
+            {
+                if (!GetGorillaLibInfo(out Version currentVer, out string libDir))
+                    return;
+
+                string json = await Http.GetStringAsync(GorillaLibReleasesApiUrl);
+                if (string.IsNullOrEmpty(json)) return;
+
+                var root = JObject.Parse(json);
+                string rawTag = root["tag_name"]?.ToString()?.Trim();
+                if (string.IsNullOrEmpty(rawTag)) return;
+
+                string latestStr = rawTag.TrimStart('v', 'V');
+                if (!Version.TryParse(latestStr, out Version latestVer))
+                    return;
+
+                if (latestVer <= currentVer) return;
+
+                var assets = root["assets"] as JArray;
+                if (assets == null || assets.Count == 0) return;
+
+                string mainUrl = null;
+                string wardrobeUrl = null;
+                foreach (var asset in assets)
+                {
+                    string assetName = asset["name"]?.ToString()?.Trim();
+                    string url = asset["browser_download_url"]?.ToString()?.Trim();
+                    if (!IsValidGorillaLibDownloadUrl(url)) continue;
+
+                    if (string.Equals(assetName, "GorillaLibrary.dll", StringComparison.OrdinalIgnoreCase))
+                        mainUrl = url;
+                    else if (string.Equals(assetName, "GorillaLibrary.Wardrobe.dll", StringComparison.OrdinalIgnoreCase))
+                        wardrobeUrl = url;
+                }
+
+                if (string.IsNullOrEmpty(mainUrl)) return;
+
+                _gorillaLibMainUrl = mainUrl;
+                _gorillaLibWardrobeUrl = wardrobeUrl;
+                _gorillaLibDir = libDir;
+                GorillaLibLatestVersion = latestStr;
+                GorillaLibOutdated = true;
+
+                Logging.Info($"[UpdateChecker] GorillaLibrary update available: v{GorillaLibLatestVersion} (current v{currentVer})");
+                NotifyStateChanged();
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"[UpdateChecker] GorillaLibrary version check skipped: {ex.Message}");
+            }
+        }
+
+        public static async Task DownloadAndInstallGorillaLibUpdateAsync()
+        {
+            if (IsUpdatingGorillaLib || GorillaLibUpdateCompleted) return;
+            if (!IsValidGorillaLibDownloadUrl(_gorillaLibMainUrl))
+            {
+                GorillaLibStatusMessage = "GorillaLibrary update failed! Invalid download URL.";
+                NotifyStateChanged();
+                return;
+            }
+
+            if (string.IsNullOrEmpty(_gorillaLibDir) || !Directory.Exists(_gorillaLibDir))
+            {
+                GorillaLibStatusMessage = "GorillaLibrary update failed! Plugin folder not found.";
+                NotifyStateChanged();
+                return;
+            }
+
+            IsUpdatingGorillaLib = true;
+            GorillaLibStatusMessage = "Downloading GorillaLibrary v" + GorillaLibLatestVersion + "...";
+            NotifyStateChanged();
+
+            try
+            {
+                byte[] mainBytes = await Http.GetByteArrayAsync(_gorillaLibMainUrl);
+                if (mainBytes == null || mainBytes.Length == 0)
+                    throw new InvalidDataException("Downloaded GorillaLibrary.dll is empty.");
+
+                using (var ms = new MemoryStream(mainBytes))
+                {
+                    SwapAndWriteStream(Path.Combine(_gorillaLibDir, "GorillaLibrary.dll"), ms);
+                }
+
+                if (IsValidGorillaLibDownloadUrl(_gorillaLibWardrobeUrl))
+                {
+                    byte[] wardrobeBytes = await Http.GetByteArrayAsync(_gorillaLibWardrobeUrl);
+                    if (wardrobeBytes != null && wardrobeBytes.Length > 0)
+                    {
+                        using var msWardrobe = new MemoryStream(wardrobeBytes);
+                        SwapAndWriteStream(Path.Combine(_gorillaLibDir, "GorillaLibrary.Wardrobe.dll"), msWardrobe);
+                    }
+                }
+
+                IsUpdatingGorillaLib = false;
+                GorillaLibUpdateCompleted = true;
+                GorillaLibStatusMessage = $"GorillaLibrary v{GorillaLibLatestVersion} installed! Restart Gorilla Tag.";
+                Logging.Info($"[UpdateChecker] Installed GorillaLibrary v{GorillaLibLatestVersion} from GitHub successfully.");
+                NotifyStateChanged();
+            }
+            catch (Exception ex)
+            {
+                Logging.Error($"[UpdateChecker] GorillaLibrary update failed: {ex}");
+                IsUpdatingGorillaLib = false;
+                GorillaLibStatusMessage = "GorillaLibrary update failed! Try again or update manually.";
+                NotifyStateChanged();
             }
         }
     }

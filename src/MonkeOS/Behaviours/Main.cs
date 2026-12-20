@@ -152,6 +152,7 @@ namespace GorillaComputer.Behaviours
 
             UpdateChecker.CleanupOldFiles();
             _ = UpdateChecker.CheckForUpdatesAsync();
+            _ = UpdateChecker.CheckForGorillaLibUpdatesAsync();
 
             var wallpaperTexture = await AssetLoader.GetWallpaperTexture();
             DefaultWallpaper = Sprite.Create(wallpaperTexture, new Rect(0, 0, wallpaperTexture.width, wallpaperTexture.height), Vector2.zero);
@@ -596,7 +597,14 @@ namespace GorillaComputer.Behaviours
                     return;
                 }
 
-                if (UpdateChecker.IsUpdating)
+                if (binding == KeyBinding.option3 && UpdateChecker.GorillaLibOutdated && !UpdateChecker.IsUpdatingGorillaLib && !UpdateChecker.GorillaLibUpdateCompleted)
+                {
+                    _ = UpdateChecker.DownloadAndInstallGorillaLibUpdateAsync();
+                    computer.RefreshUpdateUI();
+                    return;
+                }
+
+                if (UpdateChecker.IsUpdating || UpdateChecker.IsUpdatingGorillaLib)
                 {
                     return;
                 }

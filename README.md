@@ -1,4 +1,4 @@
-# MonkeOS v2.2.5
+# MonkeOS v2.2.6
 
 A standalone Gorilla Tag PCVR computer upgrade built on **GorillaLibrary**, featuring instant switching between **Classic CI** and **MonkeOS** monitor themes, custom wallpapers & keyboard themes, a lightweight ComputerInterface mod API bridge, modded lobbies, room favorites & player muting, live MonkeForge downloads, custom cosmetics with outfit presets, and customizable floating nametags.
 
@@ -26,7 +26,7 @@ Customize your computer anytime from the **Theme** tab (saved automatically):
 - **MonkeForge Live Mod Store (`MonkeForge`):** Browse [monkeforge.org](https://monkeforge.org) in-game (`NEWEST`, `DOWNLOADS`, `UPDATED`, `INSTALLED`), see **`[INSTALLED]`** and **`[UPD]`** update badges, safely update or uninstall BepInEx 5 `.dll` / `.zip` releases in `BepInEx/plugins/MonkeForge/`, and hot-load `BaseUnityPlugin` mods live without restarting.
 - **Custom Cosmetics + Wardrobe `CUSTOM` Tab + Gorilla Shirts + Outfit Presets (`Cosmetics`):** Drop `.holdable`, `.hat`, `.badge`, `.material`, or `.cmat` files into `BepInEx/plugins/MonkeOS/CustomCosmetics/` and `.gshirt` / `.shirt` files into `BepInEx/plugins/MonkeOS/Shirts/` (live refresh supported without restarting). Adds a **`CUSTOM`** section (`HOLD`, `HATS`, `BADGE`, `MAT`, `SHIRT`) with upright 3D previews to every in-game Wardrobe via `GorillaLibrary.Wardrobe`, networked over Photon, with **5 Outfit Presets** and automatic save/restore on startup.
 - **WhoIsTalking & `Nametags` Tab:** Floating player-colored nametags with black outlines, white **`{fps}Hz`** refresh-rate display, `(steam)` badges, hat-aware height adjustment, cheat/mod-menu red nametag highlighting, per-camera billboarding (faces VR + third-person cameras cleanly), and an always-white outlined speaker icon when players are talking — with a dedicated **`Nametags`** tab to toggle every option.
-- **MonkeForge Auto-Updater (`OPTION 4`):** Checks MonkeForge (`monkeforge.org`) on startup, displays a top-right red **`OUTDATED`** badge and startup update prompt when a newer reviewed release is available, verifies the SHA-256 checksum, and installs cleanly on `OPTION 4` (`F4`).
+- **MonkeForge & GorillaLibrary Auto-Updaters (`OPTION 4` / `OPTION 3`):** Checks MonkeForge (`monkeforge.org`) and GorillaLibrary (`GitHub`) on startup, displays a top-right red **`OUTDATED`** badge and startup update prompt when a newer release is available, and installs MonkeOS on `OPTION 4` (`F4`) or GorillaLibrary on `OPTION 3` (`F3`).
 - **PC Keyboard Support (`F8`):** Press **`F8`** on desktop to control the computer with Arrow keys, `Enter`, `Backspace`, `Esc`, `F1`–`F4`, `0`–`9`, and `A`–`Z`.
 
 ---
@@ -42,12 +42,8 @@ Customize your computer anytime from the **Theme** tab (saved automatically):
 ## Installation
 
 1. Install **BepInEx 5** into your Gorilla Tag directory.
-2. Install **[GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary/releases/latest)** (`GorillaLibrary.dll` and `GorillaLibrary.Wardrobe.dll`) into `Gorilla Tag/BepInEx/plugins/GorillaLibrary/`.
-3. Download **`MonkeOS-v2.2.5.zip`** from [Releases](https://github.com/brady55435/MonkeOS/releases) and extract **`MonkeOS.dll`** and **`CustomCosmetics.dll`** into:
-   ```
-   Gorilla Tag/BepInEx/plugins/MonkeOS/
-   ```
-4. Launch Gorilla Tag!
+2. Download **`MonkeOS-v2.2.6.zip`** from [Releases](https://github.com/brady55435/MonkeOS/releases) (includes `MonkeOS.dll`, `CustomCosmetics.dll`, `GorillaLibrary.dll`, and `GorillaLibrary.Wardrobe.dll`) and extract it into `Gorilla Tag/BepInEx/plugins/MonkeOS/` (or put `GorillaLibrary*.dll` in `BepInEx/plugins/GorillaLibrary/`).
+3. Launch Gorilla Tag! *(If a newer GorillaLibrary version comes out later, MonkeOS will prompt you on startup to update it with `OPTION 3`.)*
    - Optional: Drop custom cosmetics into `BepInEx/plugins/MonkeOS/CustomCosmetics/`, custom shirts into `BepInEx/plugins/MonkeOS/Shirts/`, and custom wallpapers into `BepInEx/plugins/MonkeOS/Wallpapers/`.
 
 ---
@@ -110,7 +106,7 @@ External BepInEx mods targeting `IComputerModEntry` or `IComputerViewEntry` are 
 
 ## Credits & License
 
-MonkeOS v2.2.5 is licensed under the **[MIT License](LICENSE)**.
+MonkeOS v2.2.6 is licensed under the **[MIT License](LICENSE)**.
 
 Thanks to the Gorilla Tag modding community projects that inspired and support MonkeOS:
 
