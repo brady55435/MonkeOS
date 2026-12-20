@@ -1,6 +1,3 @@
-<img width="1920" height="1080" alt="MonkeOS-v2 0 0-Banner" src="https://github.com/user-attachments/assets/19238e69-bb16-4c39-bae9-c16ea550bfcd" />
-
-
 # MonkeOS v2.2.5
 
 A standalone Gorilla Tag PCVR computer upgrade built on **GorillaLibrary**, featuring instant switching between **Classic CI** and **MonkeOS** monitor themes, custom wallpapers & keyboard themes, a lightweight ComputerInterface mod API bridge, modded lobbies, room favorites & player muting, live MonkeForge downloads, custom cosmetics with outfit presets, and customizable floating nametags.
