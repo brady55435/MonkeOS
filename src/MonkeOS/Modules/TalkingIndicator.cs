@@ -3,6 +3,7 @@ using Photon.Realtime;
 using Photon.Voice.PUN;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace WhoIsTalking
 {
@@ -91,14 +92,39 @@ namespace WhoIsTalking
             _speakerIconObj.SetActive(false);
         }
 
+        private void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam == null || cam.targetTexture != null) return;
+            Vector3 dir = transform.position - cam.transform.position;
+            if (dir.sqrMagnitude > 0.0001f)
+            {
+                transform.rotation = Quaternion.LookRotation(dir, cam.transform.up);
+            }
+        }
+
         private static Camera ResolveActiveCamera()
         {
+            Camera best = Camera.main;
+            float bestDepth = best != null ? best.depth : float.NegativeInfinity;
             foreach (var c in Camera.allCameras)
             {
-                if (c != null && c.isActiveAndEnabled && c.targetTexture == null && c != Camera.main)
-                    return c;
+                if (c != null && c.isActiveAndEnabled && c.targetTexture == null && c.cullingMask != 0 && c.depth > bestDepth)
+                {
+                    best = c;
+                    bestDepth = c.depth;
+                }
             }
-            return Camera.main;
+            return best;
         }
 
         private void LateUpdate()
@@ -128,7 +154,11 @@ namespace WhoIsTalking
             Camera cam = ResolveActiveCamera();
             if (cam != null)
             {
-                transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+                Vector3 dir = transform.position - cam.transform.position;
+                if (dir.sqrMagnitude > 0.0001f)
+                {
+                    transform.rotation = Quaternion.LookRotation(dir, cam.transform.up);
+                }
             }
 
             string playerName = _rig.playerNameVisible;
