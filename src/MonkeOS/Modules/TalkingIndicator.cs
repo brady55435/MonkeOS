@@ -1,6 +1,4 @@
-﻿using Photon.Pun;
-using Photon.Realtime;
-using Photon.Voice.PUN;
+﻿using Photon.Voice.PUN;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -177,10 +175,6 @@ namespace WhoIsTalking
                 rigColor = Color.Lerp(rigColor, Color.white, 0.35f);
             }
             string hexColor = ColorUtility.ToHtmlStringRGB(rigColor);
-            if (WhoIsTalkingManager.HighlightModders && IsPlayerModding())
-            {
-                hexColor = "FF3333";
-            }
 
             bool isSteam = false;
             if (WhoIsTalkingManager.ShowPlatformBadge)
@@ -225,48 +219,6 @@ namespace WhoIsTalking
                     if (_speakerRenderer != null) _speakerRenderer.color = Color.white;
                 }
             }
-        }
-
-        private static readonly string[] ModMenuPropSignatures =
-        [
-            "iimenu", "stupid", "modmenu", "cheat", "genesis", "elux", "shiba",
-            "obsidian", "violet", "jupiter", "steal", "voidmenu", "kman", "nxo",
-            "malachi", "goldentrophy", "hamburbur", "chaotic", "prism"
-        ];
-
-        private bool IsPlayerModding()
-        {
-            if (!PhotonNetwork.InRoom || _rig?.Creator == null) return false;
-            try
-            {
-                var creator = _rig.Creator;
-                Player photonPlayer = null;
-                foreach (var p in PhotonNetwork.PlayerList)
-                {
-                    if (p != null && (p.UserId == creator.UserId || p.ActorNumber == creator.ActorNumber))
-                    {
-                        photonPlayer = p;
-                        break;
-                    }
-                }
-                if (photonPlayer?.CustomProperties == null || photonPlayer.CustomProperties.Count == 0)
-                    return false;
-
-                foreach (var keyObj in photonPlayer.CustomProperties.Keys)
-                {
-                    if (keyObj is not string key || string.IsNullOrEmpty(key) || key == "didTutorial") continue;
-                    string keyLower = key.ToLowerInvariant();
-                    string valLower = photonPlayer.CustomProperties[keyObj] is string s ? s.ToLowerInvariant() : string.Empty;
-
-                    foreach (string sig in ModMenuPropSignatures)
-                    {
-                        if (keyLower.Contains(sig) || (!string.IsNullOrEmpty(valLower) && valLower.Contains(sig)))
-                            return true;
-                    }
-                }
-            }
-            catch { }
-            return false;
         }
 
         private bool HasHatEquipped()

@@ -1021,6 +1021,40 @@ namespace GorillaComputer.Behaviours
                 mr.material = mat;
 
                 Logging.Info($"Created board backing behind '{tmp.name}' (size={w:F2}x{h:F2})");
+                if (isCoc)
+                {
+                    StartCoroutine(FitGorillaLibCocText(treeRoom, tmp, w));
+                }
+            }
+        }
+
+        private System.Collections.IEnumerator FitGorillaLibCocText(Transform treeRoom, TMPro.TMP_Text cocTmp, float cocBoardLocalWidth)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                if (treeRoom == null || cocTmp == null) yield break;
+
+                float maxWorldWidth = cocBoardLocalWidth * Mathf.Abs(cocTmp.transform.lossyScale.x) * 0.76f;
+                foreach (var glTmp in treeRoom.GetComponentsInChildren<TMPro.TMP_Text>(true))
+                {
+                    if (glTmp == null || glTmp == cocTmp || string.IsNullOrEmpty(glTmp.text)) continue;
+                    if (glTmp.text.IndexOf("GORILLALIBRARY", StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                    int lastIdx = glTmp.text.LastIndexOf("GORILLALIBRARY", StringComparison.OrdinalIgnoreCase);
+                    if (lastIdx > 0)
+                    {
+                        glTmp.text = glTmp.text.Substring(lastIdx);
+                    }
+
+                    glTmp.ForceMeshUpdate();
+                    float textWorldWidth = glTmp.preferredWidth * Mathf.Abs(glTmp.transform.lossyScale.x);
+                    if (textWorldWidth > maxWorldWidth && textWorldWidth > 0.001f)
+                    {
+                        glTmp.fontSize *= (maxWorldWidth / textWorldWidth);
+                        glTmp.ForceMeshUpdate();
+                    }
+                }
             }
         }
 

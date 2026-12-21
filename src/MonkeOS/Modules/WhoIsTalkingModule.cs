@@ -9,7 +9,6 @@ namespace WhoIsTalking
         public static bool VoiceIconEnabled { get; private set; } = true;
         public static bool ShowPlatformBadge { get; private set; } = true;
         public static bool ShowHz { get; private set; } = true;
-        public static bool HighlightModders { get; private set; } = true;
         public static int TagScaleIndex { get; private set; } = 1;
 
         private static readonly float[] ScaleValues = [0.8f, 1.0f, 1.25f];
@@ -27,7 +26,6 @@ namespace WhoIsTalking
             VoiceIconEnabled = PlayerPrefs.GetInt("MonkeOS_VoiceIconEnabled", 1) == 1;
             ShowPlatformBadge = PlayerPrefs.GetInt("MonkeOS_PlatformBadge", 1) == 1;
             ShowHz = PlayerPrefs.GetInt("MonkeOS_ShowHz", 1) == 1;
-            HighlightModders = PlayerPrefs.GetInt("MonkeOS_HighlightModders", 1) == 1;
             TagScaleIndex = Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_TagScale", 1), 0, ScaleValues.Length - 1);
             GorillaComputer.Tools.Logging.Info("[WhoIsTalking] Manager initialized!");
         }
@@ -57,13 +55,6 @@ namespace WhoIsTalking
         {
             ShowHz = value;
             PlayerPrefs.SetInt("MonkeOS_ShowHz", value ? 1 : 0);
-            PlayerPrefs.Save();
-        }
-
-        public static void SetHighlightModders(bool value)
-        {
-            HighlightModders = value;
-            PlayerPrefs.SetInt("MonkeOS_HighlightModders", value ? 1 : 0);
             PlayerPrefs.Save();
         }
 
