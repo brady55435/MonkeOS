@@ -44,6 +44,10 @@ namespace GorillaComputer.Screens
         private int _selectedPreset = 0;
         private const int PresetCount = 5;
 
+        private NetChannel _cosmeticsChannel;
+        private readonly Dictionary<string, Hashtable> _remoteChannelProps = [];
+        private readonly HashSet<string> _knownRemoteUserIds = [];
+
         private readonly Dictionary<CosmeticSlot, List<GameObject>> _equippedObjects = [];
         private readonly Dictionary<CosmeticSlot, AssetBundle> _equippedBundles = [];
         private readonly Dictionary<CosmeticSlot, string> _equippedNames = [];
@@ -90,6 +94,30 @@ namespace GorillaComputer.Screens
             Instance = this;
             _holdableHand = (HandMode)Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_HoldableHand", 0), 0, 2);
             RefreshList();
+
+            try
+            {
+                _cosmeticsChannel = new NetChannel("MonkeOS.CustomCosmetics");
+                _cosmeticsChannel.OnReceivedMessage += OnNetChannelMessage;
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"[Cosmetics] NetChannel init skipped: {ex.Message}");
+            }
+        }
+
+        private void OnDestroy()
+        {
+            try
+            {
+                if (_cosmeticsChannel != null)
+                {
+                    _cosmeticsChannel.OnReceivedMessage -= OnNetChannelMessage;
+                    _cosmeticsChannel.Dispose();
+                    _cosmeticsChannel = null;
+                }
+            }
+            catch { }
         }
 
         public void TickBackground()
@@ -104,6 +132,11 @@ namespace GorillaComputer.Screens
             if (inRoom && !_wasInRoom)
             {
                 BroadcastNetworkedCosmetics();
+            }
+            else if (!inRoom && _wasInRoom)
+            {
+                _remoteChannelProps.Clear();
+                _knownRemoteUserIds.Clear();
             }
             _wasInRoom = inRoom;
 
@@ -287,10 +320,8 @@ namespace GorillaComputer.Screens
             OnCosmeticsChanged?.Invoke();
         }
 
-        private void BroadcastNetworkedCosmetics()
+        private Hashtable BuildCosmeticsPayload()
         {
-            if (!PhotonNetwork.InRoom || PhotonNetwork.LocalPlayer == null) return;
-
             string hat = _equippedNames.TryGetValue(CosmeticSlot.Hat, out var h) ? h : "";
             string badge = _equippedNames.TryGetValue(CosmeticSlot.Badge, out var b) ? b : "";
             string hold = _equippedNames.TryGetValue(CosmeticSlot.Holdable, out var hd) ? hd : "";
@@ -300,7 +331,7 @@ namespace GorillaComputer.Screens
             string rHold = (_holdableHand == HandMode.Both || _holdableHand == HandMode.Right) ? hold : "";
             string lHold = (_holdableHand == HandMode.Both || _holdableHand == HandMode.Left) ? hold : "";
 
-            var props = new Hashtable
+            return new Hashtable
             {
                 ["Hat"] = hat,
                 ["Badge"] = badge,
@@ -314,7 +345,36 @@ namespace GorillaComputer.Screens
                 ["CustomMaterial"] = mat,
                 ["CustomShirt"] = shirt
             };
-            PhotonNetwork.LocalPlayer.SetCustomProperties(props);
+        }
+
+        private void BroadcastNetworkedCosmetics()
+        {
+            if (!PhotonNetwork.InRoom || _cosmeticsChannel == null) return;
+
+            try
+            {
+                _cosmeticsChannel.SendMessage(BuildCosmeticsPayload(), false);
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"[Cosmetics] NetChannel send failed: {ex.Message}");
+            }
+        }
+
+        private void OnNetChannelMessage(NetChannelMessage message)
+        {
+            try
+            {
+                if (message == null || message.Sender == null || message.Sender.IsLocal) return;
+                if (!message.TryGetValue(out Hashtable props) || props == null) return;
+
+                string senderKey = !string.IsNullOrEmpty(message.Sender.UserId)
+                    ? message.Sender.UserId
+                    : message.Sender.ActorNumber.ToString();
+                _remoteChannelProps[senderKey] = props;
+                SyncRemotePlayers();
+            }
+            catch { }
         }
 
         private void SyncRemotePlayers()
@@ -327,13 +387,25 @@ namespace GorillaComputer.Screens
                 var creator = rig.Creator;
                 if (creator == null) continue;
 
-                Player photonPlayer = PhotonNetwork.PlayerListOthers.FirstOrDefault(p => p.UserId == creator.UserId || p.ActorNumber == creator.ActorNumber);
-                if (photonPlayer?.CustomProperties == null) continue;
+                string senderKey = !string.IsNullOrEmpty(creator.UserId)
+                    ? creator.UserId
+                    : creator.ActorNumber.ToString();
 
-                SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomHat", "Hat"], CosmeticSlot.Hat);
-                SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomBadge", "Badge"], CosmeticSlot.Badge);
-                SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomRHoldable", "Holdable"], CosmeticSlot.Holdable);
-                SyncRemoteSlot(rig, photonPlayer.CustomProperties, ["CustomShirt", "Shirt"], CosmeticSlot.Shirt);
+                if (_knownRemoteUserIds.Add(senderKey) && _cosmeticsChannel != null)
+                {
+                    try
+                    {
+                        _cosmeticsChannel.SendMessage(BuildCosmeticsPayload(), creator);
+                    }
+                    catch { }
+                }
+
+                if (!_remoteChannelProps.TryGetValue(senderKey, out Hashtable props) || props == null) continue;
+
+                SyncRemoteSlot(rig, props, ["CustomHat", "Hat"], CosmeticSlot.Hat);
+                SyncRemoteSlot(rig, props, ["CustomBadge", "Badge"], CosmeticSlot.Badge);
+                SyncRemoteSlot(rig, props, ["CustomRHoldable", "Holdable"], CosmeticSlot.Holdable);
+                SyncRemoteSlot(rig, props, ["CustomShirt", "Shirt"], CosmeticSlot.Shirt);
             }
         }
 
