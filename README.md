@@ -111,10 +111,10 @@ MonkeOS v2.2.9 is licensed under the **[MIT License](LICENSE)**.
 
 Thanks to the Gorilla Tag modding community projects that inspired and support MonkeOS:
 
+- **[developer9998 (dev)](https://github.com/developer9998/GorillaComputer)** — Original `GorillaComputer` base codebase & `terminalbundle` assets (MIT License, Copyright (c) 2024 dev), plus inspiration from [GorillaShirts](https://github.com/developer9998/GorillaShirts).
 - **[Toni Macaroni](https://github.com/ToniMacaroni/ComputerInterface)** — Original `ComputerInterface` Monitor AssetBundle (MIT) & classic CI theme inspiration.
 - **[GorillaTagModdingHub](https://github.com/GorillaTagModdingHub/GorillaLibrary)** — `GorillaLibrary` & `GorillaLibrary.Wardrobe` (modded gamemode sync & custom wardrobe API).
 - **[wryser](https://github.com/wryser/CustomCosmetics)** — `CustomCosmetics` descriptor format (`HoldableDescriptor`, `HatDescriptor`, `BadgeDescriptor`, `MaterialDescriptor`) and bone attachment conventions.
-- **[developer9998](https://github.com/developer9998/GorillaShirts)** — Inspiration for `.gshirt` / `.shirt` custom shirt support.
 - **[Shadee-s3](https://github.com/Shadee-s3/ChillinzTagz)** — `ChillinzTagz`, inspiring the `WhoIsTalking` nametag and voice indicator style.
 - **[MonkeForge](https://monkeforge.org)** — Public mod catalog & download API powering the in-game MonkeForge browser.
 
