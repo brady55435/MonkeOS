@@ -107,12 +107,12 @@ External BepInEx mods targeting `IComputerModEntry` or `IComputerViewEntry` are 
 
 ## Credits & License
 
-MonkeOS v2.2.9 is licensed under the **[MIT License](LICENSE)**.
+MonkeOS v2.2.9 is licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** (see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for upstream notices).
 
 Thanks to the Gorilla Tag modding community projects that inspired and support MonkeOS:
 
 - **[developer9998 (dev)](https://github.com/developer9998/GorillaComputer)** — Original `GorillaComputer` base codebase & `terminalbundle` assets (MIT License, Copyright (c) 2024 dev), plus inspiration from [GorillaShirts](https://github.com/developer9998/GorillaShirts).
-- **[Toni Macaroni](https://github.com/ToniMacaroni/ComputerInterface)** — Original `ComputerInterface` Monitor AssetBundle (MIT) & classic CI theme inspiration.
+- **[Toni Macaroni](https://github.com/ToniMacaroni/ComputerInterface)** — Original `ComputerInterface` Monitor AssetBundle (GPL-3.0) & classic CI theme inspiration.
 - **[GorillaTagModdingHub](https://github.com/GorillaTagModdingHub/GorillaLibrary)** — `GorillaLibrary` & `GorillaLibrary.Wardrobe` (modded gamemode sync & custom wardrobe API).
 - **[wryser](https://github.com/wryser/CustomCosmetics)** — `CustomCosmetics` descriptor format (`HoldableDescriptor`, `HatDescriptor`, `BadgeDescriptor`, `MaterialDescriptor`) and bone attachment conventions.
 - **[Shadee-s3](https://github.com/Shadee-s3/ChillinzTagz)** — `ChillinzTagz`, inspiring the `WhoIsTalking` nametag and voice indicator style.
