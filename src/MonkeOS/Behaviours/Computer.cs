@@ -535,10 +535,12 @@ namespace GorillaComputer.Behaviours
                     sb.Append($"\n<color=#ff4444>UPDATE AVAILABLE: v{UpdateChecker.LatestVersion}</color>\n<color=#ffdd55>Press [OPTION 4] to update  |  Any other key to skip</color>");
             }
 
-            if (UpdateChecker.GorillaLibOutdated)
+            if (UpdateChecker.GorillaLibOutdated || UpdateChecker.GorillaLibMissing)
             {
                 if (UpdateChecker.IsUpdatingGorillaLib || UpdateChecker.GorillaLibUpdateCompleted || !string.IsNullOrEmpty(UpdateChecker.GorillaLibStatusMessage))
                     sb.Append($"\n<color=#9be68a>{UpdateChecker.GorillaLibStatusMessage}</color>");
+                else if (UpdateChecker.GorillaLibMissing)
+                    sb.Append($"\n<color=#ff4444>GORILLALIBRARY IS NOT INSTALLED!</color>\n<color=#ffffff>GorillaLibrary is crucial for MonkeOS.</color>\n<color=#ffdd55>Install v{UpdateChecker.GorillaLibLatestVersion}? [OPTION 3] Yes  |  Any other key to Skip</color>");
                 else
                     sb.Append($"\n<color=#ff4444>GORILLALIBRARY UPDATE: v{UpdateChecker.GorillaLibLatestVersion}</color>\n<color=#ffdd55>Press [OPTION 3] to update GorillaLib  |  Any other key to skip</color>");
             }

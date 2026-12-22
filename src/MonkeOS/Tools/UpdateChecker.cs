@@ -35,15 +35,18 @@ namespace GorillaComputer.Tools
         public static string StatusMessage { get; private set; }
 
         public static string GorillaLibLatestVersion { get; private set; }
+        public static bool GorillaLibMissing { get; private set; }
         public static bool GorillaLibOutdated { get; private set; }
         public static bool IsUpdatingGorillaLib { get; private set; }
         public static bool GorillaLibUpdateCompleted { get; private set; }
         public static string GorillaLibStatusMessage { get; private set; }
 
-        public static bool AnyUpdateAvailable =>
-            (IsOutdated && !UpdateCompleted) || (GorillaLibOutdated && !GorillaLibUpdateCompleted);
+        public static bool IsGorillaLibInstalled => GetGorillaLibInfo(out _, out _);
 
-        public static bool HasAnyUpdateBanner => IsOutdated || GorillaLibOutdated;
+        public static bool AnyUpdateAvailable =>
+            (IsOutdated && !UpdateCompleted) || ((GorillaLibOutdated || GorillaLibMissing) && !GorillaLibUpdateCompleted);
+
+        public static bool HasAnyUpdateBanner => IsOutdated || GorillaLibOutdated || GorillaLibMissing;
 
         public static event Action OnStateChanged;
 
@@ -346,8 +349,7 @@ namespace GorillaComputer.Tools
         {
             try
             {
-                if (!GetGorillaLibInfo(out Version currentVer, out string libDir))
-                    return;
+                bool installed = GetGorillaLibInfo(out Version currentVer, out string libDir);
 
                 string json = await Http.GetStringAsync(GorillaLibReleasesApiUrl);
                 if (string.IsNullOrEmpty(json)) return;
@@ -360,7 +362,8 @@ namespace GorillaComputer.Tools
                 if (!Version.TryParse(latestStr, out Version latestVer))
                     return;
 
-                if (latestVer <= currentVer) return;
+                if (installed && currentVer != null && latestVer <= currentVer)
+                    return;
 
                 var assets = root["assets"] as JArray;
                 if (assets == null || assets.Count == 0) return;
@@ -383,11 +386,16 @@ namespace GorillaComputer.Tools
 
                 _gorillaLibMainUrl = mainUrl;
                 _gorillaLibWardrobeUrl = wardrobeUrl;
-                _gorillaLibDir = libDir;
+                _gorillaLibDir = installed && !string.IsNullOrEmpty(libDir)
+                    ? libDir
+                    : Path.Combine(BepInEx.Paths.PluginPath, "GorillaLibrary");
                 GorillaLibLatestVersion = latestStr;
+                GorillaLibMissing = !installed;
                 GorillaLibOutdated = true;
 
-                Logging.Info($"[UpdateChecker] GorillaLibrary update available: v{GorillaLibLatestVersion} (current v{currentVer})");
+                Logging.Info(GorillaLibMissing
+                    ? $"[UpdateChecker] GorillaLibrary is not installed (latest v{GorillaLibLatestVersion})."
+                    : $"[UpdateChecker] GorillaLibrary update available: v{GorillaLibLatestVersion} (current v{currentVer})");
                 NotifyStateChanged();
             }
             catch (Exception ex)
@@ -401,14 +409,25 @@ namespace GorillaComputer.Tools
             if (IsUpdatingGorillaLib || GorillaLibUpdateCompleted) return;
             if (!IsValidGorillaLibDownloadUrl(_gorillaLibMainUrl))
             {
-                GorillaLibStatusMessage = "GorillaLibrary update failed! Invalid download URL.";
+                GorillaLibStatusMessage = "GorillaLibrary install failed! Invalid download URL.";
                 NotifyStateChanged();
                 return;
             }
 
-            if (string.IsNullOrEmpty(_gorillaLibDir) || !Directory.Exists(_gorillaLibDir))
+            if (string.IsNullOrEmpty(_gorillaLibDir))
             {
-                GorillaLibStatusMessage = "GorillaLibrary update failed! Plugin folder not found.";
+                GorillaLibStatusMessage = "GorillaLibrary install failed! Plugin folder not found.";
+                NotifyStateChanged();
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(_gorillaLibDir);
+            }
+            catch (Exception ex)
+            {
+                GorillaLibStatusMessage = $"GorillaLibrary install failed! {ex.Message}";
                 NotifyStateChanged();
                 return;
             }

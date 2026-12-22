@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -169,7 +170,6 @@ namespace GorillaComputer.Behaviours
                 typeof(RoomScreen),
                 typeof(ModdedScreen),
                 typeof(MonkeForgeScreen),
-                typeof(CosmeticsScreen),
                 typeof(ThemeScreen),
                 typeof(NametagsScreen),
                 typeof(NameScreen),
@@ -187,6 +187,11 @@ namespace GorillaComputer.Behaviours
                 typeof(SupportScreen),
                 typeof(ModsScreen)
             };
+
+            if (UpdateChecker.IsGorillaLibInstalled)
+            {
+                AddCosmeticsScreen(builtinScreens);
+            }
 
             builtinScreens.ForEach(RegisterScreen);
 
@@ -429,7 +434,10 @@ namespace GorillaComputer.Behaviours
             }
 
             HandlePCKeyboardInput();
-            Screens.CosmeticsScreen.Instance?.TickBackground();
+            if (UpdateChecker.IsGorillaLibInstalled)
+            {
+                TickCosmeticsBackground();
+            }
 
             if (AutoLockEnabled && !InStartupMenu && Time.realtimeSinceStartup - _lastInputTime >= 60f)
             {
@@ -597,7 +605,7 @@ namespace GorillaComputer.Behaviours
                     return;
                 }
 
-                if (binding == KeyBinding.option3 && UpdateChecker.GorillaLibOutdated && !UpdateChecker.IsUpdatingGorillaLib && !UpdateChecker.GorillaLibUpdateCompleted)
+                if (binding == KeyBinding.option3 && (UpdateChecker.GorillaLibOutdated || UpdateChecker.GorillaLibMissing) && !UpdateChecker.IsUpdatingGorillaLib && !UpdateChecker.GorillaLibUpdateCompleted)
                 {
                     _ = UpdateChecker.DownloadAndInstallGorillaLibUpdateAsync();
                     computer.RefreshUpdateUI();
@@ -742,6 +750,12 @@ namespace GorillaComputer.Behaviours
 
             ActiveScreen.ProcessScreen(binding);
         }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void AddCosmeticsScreen(List<Type> screens) => screens.Insert(3, typeof(CosmeticsScreen));
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void TickCosmeticsBackground() => Screens.CosmeticsScreen.Instance?.TickBackground();
 
         public async void InitializeComputer(GorillaComputerTerminal terminal)
         {
