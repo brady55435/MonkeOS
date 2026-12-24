@@ -235,11 +235,22 @@ namespace GorillaComputer.Behaviours
             var main = Singleton<Main>.Instance;
             if (main == null || main.ClassicMonitorPrefab == null) return;
 
+            bool isGtfc = gameObject.scene.name == "GTFC";
+
             GameObject classic = Instantiate(main.ClassicMonitorPrefab, transform, false);
             classic.name = "ClassicCIMonitor";
-            classic.transform.localPosition = new Vector3(-2.6781f, 0.0756f, -0.4267f);
-            classic.transform.localEulerAngles = new Vector3(0f, 90f, 0f);
-            classic.transform.localScale = new Vector3(0.767f, 1.167f, 1.167f);
+            if (isGtfc)
+            {
+                classic.transform.localPosition = Vector3.zero;
+                classic.transform.localRotation = Quaternion.identity;
+                classic.transform.localScale = Vector3.one;
+            }
+            else
+            {
+                classic.transform.localPosition = new Vector3(-2.6781f, 0.0756f, -0.4267f);
+                classic.transform.localEulerAngles = new Vector3(0f, 90f, 0f);
+                classic.transform.localScale = new Vector3(0.767f, 1.167f, 1.167f);
+            }
 
             var jetBlack = new Color(0.015f, 0.015f, 0.018f, 1f);
             var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
@@ -248,6 +259,12 @@ namespace GorillaComputer.Behaviours
             MeshRenderer logoRenderer = null;
             foreach (var mr in classic.GetComponentsInChildren<MeshRenderer>(true))
             {
+                if (isGtfc)
+                {
+                    mr.enabled = false;
+                    continue;
+                }
+
                 var origMats = mr.sharedMaterials;
                 var newMats = new Material[origMats.Length];
                 string objName = mr.gameObject.name.ToLowerInvariant();
@@ -268,6 +285,14 @@ namespace GorillaComputer.Behaviours
                     newMats[i] = mat;
                 }
                 mr.materials = newMats;
+            }
+
+            if (isGtfc)
+            {
+                foreach (var col in classic.GetComponentsInChildren<Collider>(true))
+                {
+                    if (col != null) col.enabled = false;
+                }
             }
 
             var classicCanvas = classic.GetComponentInChildren<Canvas>(true);
@@ -318,10 +343,55 @@ namespace GorillaComputer.Behaviours
                     ClassicText.fontSize = 24f;
 
                 _classicOutdatedBadge = CreateOutdatedBadge(classicCanvas.transform, utopium, 22f, new Vector2(0.74f, 0.91f), new Vector2(0.97f, 0.97f));
+
+                if (isGtfc && _modernScreen != null && classicCanvasRect != null)
+                {
+                    RectTransform modernRect = _modernScreen.GetComponent<RectTransform>();
+                    if (modernRect != null)
+                    {
+                        classicCanvasRect.SetParent(classic.transform, false);
+                        classicCanvasRect.position = modernRect.position;
+                        classicCanvasRect.rotation = modernRect.rotation;
+
+                        Vector3[] modernCorners = new Vector3[4];
+                        Vector3[] classicCorners = new Vector3[4];
+                        modernRect.GetWorldCorners(modernCorners);
+                        classicCanvasRect.GetWorldCorners(classicCorners);
+
+                        float targetW = Vector3.Distance(modernCorners[0], modernCorners[3]);
+                        float targetH = Vector3.Distance(modernCorners[0], modernCorners[1]);
+                        float curW = Vector3.Distance(classicCorners[0], classicCorners[3]);
+                        float curH = Vector3.Distance(classicCorners[0], classicCorners[1]);
+
+                        if (curW > 0.0001f && curH > 0.0001f)
+                        {
+                            Vector3 ls = classicCanvasRect.localScale;
+                            classicCanvasRect.localScale = new Vector3(ls.x * (targetW / curW), ls.y * (targetH / curH), ls.z);
+                        }
+
+                        GameObject backing = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                        backing.name = "GTFC_ClassicBacking";
+                        Destroy(backing.GetComponent<Collider>());
+                        backing.transform.position = classicCanvasRect.position + classicCanvasRect.forward * 0.002f;
+                        backing.transform.rotation = classicCanvasRect.rotation;
+                        backing.transform.localScale = new Vector3(targetW, targetH, 1f);
+                        backing.transform.SetParent(classic.transform, true);
+
+                        if (unlitShader != null)
+                        {
+                            var backingMat = new Material(unlitShader);
+                            if (backingMat.HasProperty("_MainTex")) backingMat.SetTexture("_MainTex", null);
+                            if (backingMat.HasProperty("_BaseMap")) backingMat.SetTexture("_BaseMap", null);
+                            if (backingMat.HasProperty("_Color")) backingMat.SetColor("_Color", jetBlack);
+                            if (backingMat.HasProperty("_BaseColor")) backingMat.SetColor("_BaseColor", jetBlack);
+                            backing.GetComponent<MeshRenderer>().material = backingMat;
+                        }
+                    }
+                }
             }
 
             // Spawn flat MonkeOS_CILogoQuad with clean 0..1 UVs and centered bold white CI-only badge
-            if (logoRenderer != null && classicCanvasRect != null)
+            if (!isGtfc && logoRenderer != null && classicCanvasRect != null)
             {
                 Bounds b = logoRenderer.bounds;
                 Vector3 fwd = classicCanvasRect.forward;
@@ -472,7 +542,7 @@ namespace GorillaComputer.Behaviours
         public void ApplyLayoutMode(bool classic)
         {
             bool useClassic = classic && ClassicMonitor != null;
-            if (_modernModel != null) _modernModel.SetActive(!useClassic);
+            if (_modernModel != null) _modernModel.SetActive(!useClassic && gameObject.scene.name != "GTFC");
             if (_modernScreen != null) _modernScreen.SetActive(!useClassic);
             if (ClassicMonitor != null) ClassicMonitor.SetActive(useClassic);
 

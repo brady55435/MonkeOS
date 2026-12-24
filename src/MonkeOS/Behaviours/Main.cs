@@ -24,6 +24,7 @@ namespace GorillaComputer.Behaviours
         public static readonly UniqueQueue<GorillaComputerTerminal> TerminalQueue = [];
 
         private static readonly List<GorillaComputerTerminal> UpgradedTerminals = [];
+        private static string _discoveredCrtMeshName;
 
 
         private Computer ActiveComputer
@@ -793,7 +794,9 @@ namespace GorillaComputer.Behaviours
             {
                 transform.localPosition = new Vector3(-0.0345f, -0.109f, 0.205f);
                 transform.localEulerAngles = new Vector3(270f, 180f, 0f);
-                transform.localScale = Vector3.one * 0.63f;
+                transform.localScale = terminal.gameObject.scene.name == "GTFC"
+                    ? Vector3.one * 0.57f
+                    : Vector3.one * 0.63f;
             }
             transform.SetParent(terminal.transform);
 
@@ -801,6 +804,32 @@ namespace GorillaComputer.Behaviours
             {
                 var modelObj = transform.Find("Model");
                 if (modelObj != null) modelObj.gameObject.SetActive(false);
+                var standObj = transform.Find("Model/Stand");
+                if (standObj != null) standObj.gameObject.SetActive(false);
+                var displayObj = transform.Find("Model/Display");
+                if (displayObj != null) displayObj.gameObject.SetActive(false);
+
+                var screenObj = transform.Find("Screen");
+                if (screenObj != null)
+                {
+                    Transform refText = terminal.myScreenText != null
+                        ? terminal.myScreenText.transform
+                        : computerTerminalScreen;
+
+                    // Match exact tilt and orientation of Gorilla Tag's original monitor text
+                    Quaternion deltaRot = refText.rotation * Quaternion.Inverse(screenObj.rotation);
+                    transform.rotation = deltaRot * transform.rotation;
+
+                    // Project the vanilla monitor screen center onto the exact plane of the original text
+                    Vector3 meshCenter = terminal.monitorMesh != null
+                        ? terminal.monitorMesh.bounds.center
+                        : refText.position;
+                    Plane textPlane = new Plane(refText.forward, refText.position);
+                    Vector3 targetPos = textPlane.ClosestPointOnPlane(meshCenter) - refText.forward * 0.005f;
+
+                    transform.position += (targetPos - screenObj.position);
+                    Logging.Info($"Aligned GTFC Screen to vanilla text plane: pos={targetPos}, rot={refText.eulerAngles}");
+                }
             }
 
             // Make Modern monitor bezel sleek jet-black URP/Unlit
@@ -858,9 +887,90 @@ namespace GorillaComputer.Behaviours
 
                 if (bestMatch != null)
                 {
+                    _discoveredCrtMeshName = bestMatch.name;
                     bestMatch.SetActive(false);
                     Logging.Info($"Hid Stump CRT mesh dynamically (no hardcoded hash): {bestMatch.name}");
                     CreateStumpBoardBackings(searchRoot, monitor.transform);
+                }
+            }
+            else if (terminal.gameObject.scene.IsValid() && terminal.gameObject.scene.name != "GorillaTag")
+            {
+                Vector3 monitorWorldPos = computerTerminalScreen.position;
+                GameObject bestNamedMatch = null;
+                float bestNamedVolume = float.MaxValue;
+                GameObject bestFallbackMatch = null;
+                float bestFallbackVolume = float.MaxValue;
+                var rewindNamedMatches = new List<GameObject>();
+
+                foreach (var rootGo in terminal.gameObject.scene.GetRootGameObjects())
+                {
+                    if (rootGo == null) continue;
+                    foreach (var mr in rootGo.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (mr == null || !mr.gameObject.activeInHierarchy || !mr.enabled || !mr.gameObject.name.StartsWith("UnityTempFile-")) continue;
+
+                        Bounds b = mr.bounds;
+                        Bounds padded = b;
+                        padded.Expand(0.6f);
+                        if (!padded.Contains(monitorWorldPos)) continue;
+
+                        float vol = b.size.x * b.size.y * b.size.z;
+
+                        if (!string.IsNullOrEmpty(_discoveredCrtMeshName) &&
+                            string.Equals(mr.gameObject.name, _discoveredCrtMeshName, StringComparison.Ordinal))
+                        {
+                            rewindNamedMatches.Add(mr.gameObject);
+                            if (vol < bestNamedVolume)
+                            {
+                                bestNamedVolume = vol;
+                                bestNamedMatch = mr.gameObject;
+                            }
+                            continue;
+                        }
+
+                        if (b.size.magnitude > 45f) continue;
+
+                        if (vol < bestFallbackVolume)
+                        {
+                            bestFallbackVolume = vol;
+                            bestFallbackMatch = mr.gameObject;
+                        }
+                    }
+                }
+
+                GameObject chosen = bestNamedMatch ?? bestFallbackMatch;
+                if (chosen != null)
+                {
+                    if (TryStripCrtTriangles(chosen, monitorWorldPos, out int removedTriangles))
+                    {
+                        Logging.Info($"Stripped {removedTriangles} CRT triangles from {terminal.gameObject.scene.name} mesh: {chosen.transform.parent?.name}/{chosen.name}");
+                    }
+                    else if (terminal.gameObject.scene.name == "GTFC")
+                    {
+                        Logging.Warning($"Skipped hiding {chosen.name} in GTFC because triangle stripping failed (avoiding floor removal).");
+                    }
+                    else if (terminal.gameObject.scene.name.StartsWith("Rewind", StringComparison.OrdinalIgnoreCase) &&
+                             rewindNamedMatches.Count > 0)
+                    {
+                        foreach (var go in rewindNamedMatches)
+                        {
+                            if (go == null) continue;
+                            go.SetActive(false);
+                            Logging.Info($"Hid {terminal.gameObject.scene.name} CRT mesh dynamically (rewind): {go.transform.parent?.name}/{go.name}");
+                        }
+                        foreach (var rootGo in terminal.gameObject.scene.GetRootGameObjects())
+                        {
+                            if (rootGo != null)
+                            {
+                                CreateStumpBoardBackings(rootGo.transform, monitor.transform);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        chosen.SetActive(false);
+                        Logging.Info($"Hid {terminal.gameObject.scene.name} CRT mesh dynamically (fallback): {chosen.transform.parent?.name}/{chosen.name}");
+                    }
                 }
             }
 
@@ -904,6 +1014,21 @@ namespace GorillaComputer.Behaviours
 
             terminal.myFunctionText.gameObject.SetActive(false);
             terminal.myScreenText.gameObject.SetActive(false);
+
+            foreach (var t in terminal.GetComponentsInChildren<TMPro.TMP_Text>(true))
+            {
+                if (t == null || t.transform.IsChildOf(monitor.transform)) continue;
+                if (t.gameObject.GetPath().IndexOf("keyboard", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                t.enabled = false;
+                t.gameObject.SetActive(false);
+            }
+            foreach (var t in terminal.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+            {
+                if (t == null || t.transform.IsChildOf(monitor.transform)) continue;
+                if (t.gameObject.GetPath().IndexOf("keyboard", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                t.enabled = false;
+                t.gameObject.SetActive(false);
+            }
 
             if (computerTerminalScreen != null && computerTerminalScreen != terminal.transform)
             {
@@ -978,6 +1103,62 @@ namespace GorillaComputer.Behaviours
             }
         }
 
+        private static bool TryStripCrtTriangles(GameObject target, Vector3 monitorWorldPos, out int removedTriangles)
+        {
+            removedTriangles = 0;
+            MeshFilter mf = target.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) return false;
+
+            Mesh src = mf.sharedMesh;
+            if (!src.isReadable)
+            {
+                Logging.Warning($"Mesh {target.name} is not readable (isReadable=false); cannot strip CRT triangles.");
+                return false;
+            }
+
+            Vector3[] verts = src.vertices;
+            Transform t = target.transform;
+            Bounds crtBox = new Bounds(monitorWorldPos, new Vector3(1.7f, 1.3f, 1.7f));
+            bool[] inBox = new bool[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                inBox[i] = crtBox.Contains(t.TransformPoint(verts[i]));
+            }
+
+            Mesh copy = Instantiate(src);
+            copy.name = src.name + " (NoCRT)";
+
+            for (int sub = 0; sub < src.subMeshCount; sub++)
+            {
+                int[] tris = src.GetTriangles(sub);
+                var kept = new List<int>(tris.Length);
+                for (int i = 0; i < tris.Length; i += 3)
+                {
+                    if (inBox[tris[i]] && inBox[tris[i + 1]] && inBox[tris[i + 2]])
+                    {
+                        removedTriangles++;
+                    }
+                    else
+                    {
+                        kept.Add(tris[i]);
+                        kept.Add(tris[i + 1]);
+                        kept.Add(tris[i + 2]);
+                    }
+                }
+                copy.SetTriangles(kept, sub);
+            }
+
+            if (removedTriangles > 0)
+            {
+                copy.RecalculateBounds();
+                mf.sharedMesh = copy;
+                return true;
+            }
+
+            Destroy(copy);
+            return false;
+        }
+
         private void CreateStumpBoardBackings(Transform treeRoom, Transform monitor)
         {
             if (treeRoom == null) return;
@@ -987,58 +1168,76 @@ namespace GorillaComputer.Behaviours
 
             foreach (var tmp in treeRoom.GetComponentsInChildren<TMPro.TMP_Text>(true))
             {
-                if (tmp == null || string.IsNullOrEmpty(tmp.text)) continue;
-                string upper = tmp.text.ToUpperInvariant();
-                bool isMotd = upper.Contains("MESSAGE OF THE DAY");
-                bool isCoc = upper.Contains("CODE OF CONDUCT") || upper.Contains("WELCOME TO GORILLA TAG");
-                if (!isMotd && !isCoc) continue;
+                if (tmp == null) continue;
+                TryCreateBoardBacking(tmp, tmp.rectTransform, tmp.text, treeRoom, monitor, jetBlack, unlitShader);
+            }
 
-                if (isCoc)
+            foreach (var uiText in treeRoom.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+            {
+                if (uiText == null) continue;
+                TryCreateBoardBacking(uiText, uiText.rectTransform, uiText.text, treeRoom, monitor, jetBlack, unlitShader);
+            }
+        }
+
+        private void TryCreateBoardBacking(Component comp, RectTransform rectTransform, string text, Transform treeRoom, Transform monitor, Color jetBlack, Shader unlitShader)
+        {
+            if (comp == null || string.IsNullOrEmpty(text)) return;
+            if (monitor != null && comp.transform.IsChildOf(monitor)) return;
+            if (!comp.gameObject.activeInHierarchy) return;
+            if (comp.GetComponentInParent<GorillaComputerTerminal>() != null) return;
+            if (comp.name.IndexOf("debug", StringComparison.OrdinalIgnoreCase) >= 0) return;
+
+            string upper = text.ToUpperInvariant();
+            bool isMotd = upper.Contains("MESSAGE OF THE DAY");
+            bool isCoc = upper.Contains("CODE OF CONDUCT") || upper.Contains("WELCOME TO GORILLA TAG");
+            bool isRewindHeading = upper.Contains("WELCOME VOLCANOLOGISTS");
+            if (!isMotd && !isCoc && !isRewindHeading) return;
+
+            if (isCoc)
+            {
+                Vector3 cocWorldPos = comp.transform.position;
+                foreach (var cocMr in treeRoom.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    Vector3 cocWorldPos = tmp.transform.position;
-                    foreach (var cocMr in treeRoom.GetComponentsInChildren<MeshRenderer>(true))
+                    if (cocMr == null || !cocMr.gameObject.name.StartsWith("UnityTempFile-")) continue;
+                    Bounds padded = cocMr.bounds;
+                    padded.Expand(0.35f);
+                    if (padded.Contains(cocWorldPos) && cocMr.bounds.size.magnitude < 8f)
                     {
-                        if (cocMr == null || !cocMr.gameObject.name.StartsWith("UnityTempFile-")) continue;
-                        Bounds padded = cocMr.bounds;
-                        padded.Expand(0.35f);
-                        if (padded.Contains(cocWorldPos) && cocMr.bounds.size.magnitude < 8f)
-                        {
-                            cocMr.gameObject.SetActive(false);
-                            Logging.Info($"Hid Stump COC board mesh dynamically: {cocMr.gameObject.name}");
-                        }
+                        cocMr.gameObject.SetActive(false);
+                        Logging.Info($"Hid Stump COC board mesh dynamically: {cocMr.gameObject.name}");
                     }
                 }
+            }
 
-                if (tmp.transform.Find("BoardBacking") != null) continue;
+            if (comp.transform.Find("BoardBacking") != null) return;
 
-                GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                board.name = "BoardBacking";
-                Destroy(board.GetComponent<Collider>());
+            GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            board.name = "BoardBacking";
+            Destroy(board.GetComponent<Collider>());
 
-                board.transform.SetParent(tmp.transform, false);
-                Vector2 rectSize = tmp.rectTransform != null ? tmp.rectTransform.rect.size : new Vector2(2f, 1.5f);
-                float w = Mathf.Max(rectSize.x * (isCoc ? 1.12f : 1.08f), 1f);
-                float h = Mathf.Max(rectSize.y * (isCoc ? 1.28f : 1.08f), 1f);
-                float yOffset = isCoc ? -rectSize.y * 0.04f : 0f;
-                float zOffset = isCoc ? 0.02f : 0.04f;
-                float zScale = isCoc ? 0.02f : 0.04f;
-                board.transform.localPosition = new Vector3(0f, yOffset, zOffset);
-                board.transform.localRotation = Quaternion.identity;
-                board.transform.localScale = new Vector3(w, h, zScale);
+            board.transform.SetParent(comp.transform, false);
+            Vector2 rectSize = rectTransform != null ? rectTransform.rect.size : new Vector2(2f, 1.5f);
+            float w = Mathf.Max(rectSize.x * (isCoc ? 1.12f : 1.08f), 1f);
+            float h = Mathf.Max(rectSize.y * (isCoc ? 1.28f : 1.08f), 1f);
+            float yOffset = isCoc ? -rectSize.y * 0.04f : 0f;
+            float zOffset = isCoc ? 0.02f : 0.04f;
+            float zScale = isCoc ? 0.02f : 0.04f;
+            board.transform.localPosition = new Vector3(0f, yOffset, zOffset);
+            board.transform.localRotation = Quaternion.identity;
+            board.transform.localScale = new Vector3(w, h, zScale);
 
-                var mr = board.GetComponent<MeshRenderer>();
-                var mat = new Material(unlitShader);
-                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
-                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
-                if (mat.HasProperty("_Color")) mat.SetColor("_Color", jetBlack);
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", jetBlack);
-                mr.material = mat;
+            var mr = board.GetComponent<MeshRenderer>();
+            var mat = new Material(unlitShader);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", null);
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", null);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", jetBlack);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", jetBlack);
+            mr.material = mat;
 
-                Logging.Info($"Created board backing behind '{tmp.name}' (size={w:F2}x{h:F2})");
-                if (isCoc)
-                {
-                    StartCoroutine(FitGorillaLibCocText(treeRoom, tmp, w));
-                }
+            Logging.Info($"Created board backing behind '{comp.name}' (size={w:F2}x{h:F2})");
+            if (isCoc && comp is TMPro.TMP_Text tmp)
+            {
+                StartCoroutine(FitGorillaLibCocText(treeRoom, tmp, w));
             }
         }
 
