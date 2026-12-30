@@ -39,7 +39,7 @@ dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="C:\Program Files
 
 ## Adding a Custom Screen
 
-**I've created a [template](https://github.com/brady55435/WhoisTalking) showing how to properly create a page but if ur lazy heres a quick run down**
+**I've created a [template](https://github.com/brady55435/MonkeOS-template-) showing how to properly create a page but if ur lazy heres a quick run down**
 
 For more advanced examples, check out the [built-in MonkeOS screens](https://github.com/brady55435/MonkeOS/tree/main/src/MonkeOS/Screens).
 
