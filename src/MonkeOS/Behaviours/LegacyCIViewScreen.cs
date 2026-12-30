@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 
 namespace GorillaComputer.Behaviours
@@ -19,6 +20,8 @@ namespace GorillaComputer.Behaviours
         private string _entryName = "CI Mod";
         private Type _viewType;
         private object _viewInstance;
+        private Type _activeViewType;
+        private readonly Dictionary<Type, object> _viewCache = new();
         private MethodInfo _onShowMethod;
         private MethodInfo _onKeyMethod;
         private MethodInfo _updateScreenMethod;
@@ -53,6 +56,26 @@ namespace GorillaComputer.Behaviours
                 Logging.Warning($"[LegacyCIViewScreen] Error reading Chainloader assemblies: {ex.Message}");
             }
 
+            try
+            {
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (asm == null || asm == selfAsm || asm.IsDynamic) continue;
+                    string asmName = asm.GetName().Name ?? "";
+                    if (asmName == "ComputerInterface" || asmName == "CustomCosmetics" ||
+                        asmName.StartsWith("System") || asmName.StartsWith("Microsoft") ||
+                        asmName.StartsWith("Unity") || asmName.StartsWith("Mono") ||
+                        asmName.StartsWith("BepInEx") || asmName.StartsWith("0Harmony") ||
+                        asmName.StartsWith("Photon") || asmName.StartsWith("Assembly-CSharp") ||
+                        asmName.StartsWith("mscorlib") || asmName.StartsWith("netstandard"))
+                    {
+                        continue;
+                    }
+                    candidateAssemblies.Add(asm);
+                }
+            }
+            catch { }
+
             var registeredViewTypes = new HashSet<Type>();
 
             foreach (var asm in candidateAssemblies)
@@ -85,7 +108,7 @@ namespace GorillaComputer.Behaviours
 
                     try
                     {
-                        object entryObj = Activator.CreateInstance(type);
+                        object entryObj = InstantiateObject(type);
                         if (entryObj == null) continue;
 
                         string entryName = type.GetProperty("EntryName")?.GetValue(entryObj) as string;
@@ -126,34 +149,32 @@ namespace GorillaComputer.Behaviours
 
             try
             {
-                _viewInstance = Activator.CreateInstance(_viewType);
-                if (_viewInstance == null) return;
+                SwitchToView(_viewType, Array.Empty<object>(), invokeOnShow: false);
+            }
+            catch (Exception ex)
+            {
+                Logging.Error($"[LegacyCIViewScreen] Failed initializing {_viewType.FullName}: {ex.Message}");
+                _cachedText = $"<color=red>Failed to load {_entryName}: {ex.Message}</color>";
+            }
+        }
 
-                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private void SwitchToView(Type targetType, object[] args, bool invokeOnShow)
+        {
+            if (targetType == null) return;
 
-                _onShowMethod = _viewType.GetMethod("OnShow", flags)
-                             ?? _viewType.GetMethod("OnViewShown", flags);
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            if (!_viewCache.TryGetValue(targetType, out object instance) || instance == null)
+            {
+                instance = InstantiateObject(targetType);
+                if (instance == null) return;
 
-                _onKeyMethod = _viewType.GetMethod("OnKeyPressed", flags)
-                            ?? _viewType.GetMethod("OnButtonPressed", flags);
+                _viewCache[targetType] = instance;
 
-                if (_onKeyMethod != null)
-                {
-                    var parms = _onKeyMethod.GetParameters();
-                    if (parms.Length == 1 && parms[0].ParameterType.IsEnum)
-                        _keyEnumType = parms[0].ParameterType;
-                }
-
-                _updateScreenMethod = _viewType.GetMethod("UpdateViewScreen", flags)
-                                   ?? _viewType.GetMethod("Redraw", flags);
-
-                _getViewTextMethod = _viewType.GetMethod("GetViewText", flags);
-                _textProperty = _viewType.GetProperty("Text", flags);
-
-                if (_viewInstance is INotifyPropertyChanged notify)
+                if (instance is INotifyPropertyChanged notify)
                 {
                     notify.PropertyChanged += (_, e) =>
                     {
+                        if (!ReferenceEquals(instance, _viewInstance)) return;
                         if (string.IsNullOrEmpty(e?.PropertyName) || e.PropertyName == "Text")
                         {
                             RefreshCachedText();
@@ -161,12 +182,137 @@ namespace GorillaComputer.Behaviours
                         }
                     };
                 }
+
+                var switchEvt = targetType.GetEvent("OnViewSwitchRequest", flags);
+                if (switchEvt?.EventHandlerType != null)
+                {
+                    var invoke = switchEvt.EventHandlerType.GetMethod("Invoke");
+                    var parms = invoke?.GetParameters();
+                    if (parms != null && parms.Length == 1)
+                    {
+                        var argParam = Expression.Parameter(parms[0].ParameterType, "args");
+                        var method = typeof(LegacyCIViewScreen).GetMethod(nameof(HandleViewSwitchRequest), BindingFlags.Instance | BindingFlags.NonPublic);
+                        var call = Expression.Call(Expression.Constant(this), method, Expression.Convert(argParam, typeof(object)));
+                        var handler = Expression.Lambda(switchEvt.EventHandlerType, call, argParam).Compile();
+                        switchEvt.AddEventHandler(instance, handler);
+                    }
+                }
+            }
+
+            if (_activeViewType != null && _activeViewType != targetType)
+            {
+                targetType.GetProperty("CallerViewType", flags)?.SetValue(instance, _activeViewType);
+            }
+
+            _activeViewType = targetType;
+            _viewInstance = instance;
+
+            _onShowMethod = targetType.GetMethod("OnShow", flags)
+                         ?? targetType.GetMethod("OnViewShown", flags);
+
+            _onKeyMethod = targetType.GetMethod("OnKeyPressed", flags)
+                        ?? targetType.GetMethod("OnButtonPressed", flags);
+
+            _keyEnumType = null;
+            if (_onKeyMethod != null)
+            {
+                var parms = _onKeyMethod.GetParameters();
+                if (parms.Length == 1 && parms[0].ParameterType.IsEnum)
+                    _keyEnumType = parms[0].ParameterType;
+            }
+
+            _updateScreenMethod = targetType.GetMethod("UpdateViewScreen", flags)
+                               ?? targetType.GetMethod("Redraw", flags);
+
+            _getViewTextMethod = targetType.GetMethod("GetViewText", flags);
+            _textProperty = targetType.GetProperty("Text", flags);
+
+            if (invokeOnShow)
+            {
+                InvokeOnShow(args);
+            }
+        }
+
+        private void HandleViewSwitchRequest(object args)
+        {
+            if (args == null) return;
+            try
+            {
+                Type argsType = args.GetType();
+                Type destType = argsType.GetProperty("DestinationViewType")?.GetValue(args) as Type;
+                object[] switchArgs = argsType.GetProperty("Args")?.GetValue(args) as object[] ?? Array.Empty<object>();
+
+                if (destType == null || destType.Name == "MainMenuView")
+                {
+                    destType = _viewType;
+                }
+
+                SwitchToView(destType, switchArgs, invokeOnShow: true);
+                if (enabled) UpdateScreen(_cachedText);
             }
             catch (Exception ex)
             {
-                Logging.Error($"[LegacyCIViewScreen] Failed initializing {_viewType.FullName}: {ex.Message}");
-                _cachedText = $"<color=red>Failed to load {_entryName}: {ex.Message}</color>";
+                Logging.Error($"[LegacyCIViewScreen] View switch error in {_entryName}: {ex.Message}");
             }
+        }
+
+        private void InvokeOnShow(object[] args)
+        {
+            if (_viewInstance == null) return;
+            if (_onShowMethod != null)
+            {
+                var parms = _onShowMethod.GetParameters();
+                if (parms.Length == 1)
+                    _onShowMethod.Invoke(_viewInstance, [args ?? Array.Empty<object>()]);
+                else if (parms.Length == 0)
+                    _onShowMethod.Invoke(_viewInstance, null);
+            }
+            _updateScreenMethod?.Invoke(_viewInstance, null);
+            RefreshCachedText();
+        }
+
+        private static object InstantiateObject(Type type)
+        {
+            try
+            {
+                return Activator.CreateInstance(type);
+            }
+            catch (MissingMethodException)
+            {
+                var ctor = type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                    .OrderBy(c => c.GetParameters().Length)
+                    .FirstOrDefault();
+                if (ctor == null) throw;
+
+                var parms = ctor.GetParameters();
+                var args = new object[parms.Length];
+                for (int i = 0; i < parms.Length; i++)
+                {
+                    args[i] = ResolveConstructorArg(parms[i]);
+                }
+                return ctor.Invoke(args);
+            }
+        }
+
+        private static object ResolveConstructorArg(ParameterInfo p)
+        {
+            Type pt = p.ParameterType;
+            foreach (var plugin in Chainloader.PluginInfos.Values)
+            {
+                if (plugin?.Instance != null && pt.IsInstanceOfType(plugin.Instance))
+                    return plugin.Instance;
+            }
+            if (typeof(UnityEngine.Object).IsAssignableFrom(pt))
+            {
+                var found = UnityEngine.Object.FindFirstObjectByType(pt);
+                if (found != null) return found;
+            }
+            if (!pt.IsInterface && !pt.IsAbstract)
+            {
+                try { return Activator.CreateInstance(pt); } catch { }
+            }
+            if (p.HasDefaultValue) return p.DefaultValue;
+            return pt.IsValueType ? Activator.CreateInstance(pt) : null;
         }
 
         public override void OnScreenShow()
@@ -176,17 +322,7 @@ namespace GorillaComputer.Behaviours
 
             try
             {
-                if (_onShowMethod != null)
-                {
-                    var parms = _onShowMethod.GetParameters();
-                    if (parms.Length == 1)
-                        _onShowMethod.Invoke(_viewInstance, [Array.Empty<object>()]);
-                    else if (parms.Length == 0)
-                        _onShowMethod.Invoke(_viewInstance, null);
-                }
-
-                _updateScreenMethod?.Invoke(_viewInstance, null);
-                RefreshCachedText();
+                InvokeOnShow(Array.Empty<object>());
             }
             catch (Exception ex)
             {
