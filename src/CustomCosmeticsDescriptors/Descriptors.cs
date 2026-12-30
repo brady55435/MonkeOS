@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
-
+// Descripits things
 
 public class CosmeticBehaviour : MonoBehaviour
 {
@@ -58,3 +58,5 @@ public class MaterialDescriptor : MonoBehaviour
     public bool customColours = false;
     public string id;
 }
+
+// cosmetic descriptior credits go to wyzer (he the goat)

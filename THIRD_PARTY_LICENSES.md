@@ -36,7 +36,7 @@ SOFTWARE.
 
 ## ComputerInterface (GNU GPL v3.0)
 
-`src/MonkeOS/Content/ciassets` (Classic CI Monitor AssetBundle) is from [ToniMacaroni/ComputerInterface](https://github.com/ToniMacaroni/ComputerInterface), licensed under the **GNU General Public License v3.0 (GPL-3.0)** (see [LICENSE](LICENSE)).
+`src/MonkeOS/Content/ciassets` (CI Monitor AssetBundle) is from [ToniMacaroni/ComputerInterface](https://github.com/ToniMacaroni/ComputerInterface), licensed under the **GNU General Public License v3.0 (GPL-3.0)** (see [LICENSE](LICENSE)).
 
 ---
 

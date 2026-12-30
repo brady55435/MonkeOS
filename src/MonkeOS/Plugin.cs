@@ -4,7 +4,7 @@ using GorillaComputer.Behaviours;
 using HarmonyLib;
 using UnityEngine;
 using WhoIsTalking;
-
+// HI thanks for checking out my project!!
 namespace GorillaComputer
 {
     [BepInPlugin(Constants.GUID, Constants.Name, Constants.Version)]

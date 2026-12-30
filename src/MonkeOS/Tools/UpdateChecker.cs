@@ -6,7 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
-
+// claudes plan on dis one
 namespace GorillaComputer.Tools
 {
     internal static class UpdateChecker

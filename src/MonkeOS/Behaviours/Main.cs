@@ -16,7 +16,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
-
+// shoutout to claude for the computer finder cause idk how to do math like that 
 namespace GorillaComputer.Behaviours
 {
     internal class Main : Singleton<Main>
@@ -980,7 +980,7 @@ namespace GorillaComputer.Behaviours
                 }
             }
 
-            Transform searchRoot = terminal.transform.parent?.parent;
+            Transform searchRoot = terminal.transform.parent?.parent; //wish I was claude and knew how to do dis
             if (searchRoot != null && searchRoot.name == "TreeRoom")
             {
                 Vector3 monitorWorldPos = computerTerminalScreen.position;

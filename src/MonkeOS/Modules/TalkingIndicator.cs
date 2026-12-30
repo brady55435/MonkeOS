@@ -2,7 +2,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
-
+// again shoutout to claude for dis cause Im not very smart at math nor setting postions correctly
 namespace WhoIsTalking
 {
     public class TalkingIndicator : MonoBehaviour
