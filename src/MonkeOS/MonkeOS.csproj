@@ -10,11 +10,13 @@
   <ItemGroup>
     <None Remove="Content\terminalbundle" />
     <None Remove="Content\ciassets" />
+    <None Remove="Content\cibundle" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Content\terminalbundle" />
     <EmbeddedResource Include="Content\ciassets" LogicalName="GorillaComputer.Content.ciassets" />
+    <EmbeddedResource Include="Content\cibundle" LogicalName="GorillaComputer.Content.cibundle" />
   </ItemGroup>
 
   <ItemGroup>

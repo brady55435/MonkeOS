@@ -32,6 +32,10 @@ namespace GorillaComputer.Behaviours
         public GameObject ClassicMonitor;
         public TextMeshProUGUI ClassicText;
         private RawImage _classicRawImage;
+        public GameObject RealCIMonitor;
+        public TextMeshProUGUI RealCIText;
+        private RawImage _realCIRawImage;
+        private Transform _terminalScreenRef;
         private TextMeshProUGUI _modernOutdatedBadge;
         private TextMeshProUGUI _classicOutdatedBadge;
         private volatile bool _updateStateDirty;
@@ -82,6 +86,11 @@ namespace GorillaComputer.Behaviours
             OnPopRequest?.Invoke();
         }
 
+        public void SetTerminalScreenRef(Transform terminalScreenRef)
+        {
+            _terminalScreenRef = terminalScreenRef;
+        }
+
         public void Initiate(Sprite sprite, bool startup)
         {
             Logging.Info($"Computer {gameObject.scene.name} initializing");
@@ -107,6 +116,7 @@ namespace GorillaComputer.Behaviours
             if (modelScreen != null) modelScreen.gameObject.SetActive(false);
 
             InitializeClassicMonitor();
+            InitializeRealCIMonitor();
 
             TMP_FontAsset utopiumFont = FindUtopiumFont();
 
@@ -166,6 +176,7 @@ namespace GorillaComputer.Behaviours
             {
                 if (remaining == null || !remaining.enabled) continue;
                 if (ClassicMonitor != null && remaining.transform.IsChildOf(ClassicMonitor.transform)) continue;
+                if (RealCIMonitor != null && remaining.transform.IsChildOf(RealCIMonitor.transform)) continue;
 
                 bool isBezelBrand = !string.IsNullOrEmpty(remaining.text) &&
                     (remaining.text.IndexOf("GorillaComputer", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -188,6 +199,7 @@ namespace GorillaComputer.Behaviours
             {
                 if (tmpText == null) continue;
                 if (ClassicMonitor != null && tmpText.transform.IsChildOf(ClassicMonitor.transform)) continue;
+                if (RealCIMonitor != null && tmpText.transform.IsChildOf(RealCIMonitor.transform)) continue;
                 if (!string.IsNullOrEmpty(tmpText.text) &&
                     (tmpText.text.IndexOf("GorillaComputer", StringComparison.OrdinalIgnoreCase) >= 0 ||
                      tmpText.text.IndexOf("Gorilla Computer", StringComparison.OrdinalIgnoreCase) >= 0))
@@ -202,6 +214,7 @@ namespace GorillaComputer.Behaviours
             {
                 if (meshText == null) continue;
                 if (ClassicMonitor != null && meshText.transform.IsChildOf(ClassicMonitor.transform)) continue;
+                if (RealCIMonitor != null && meshText.transform.IsChildOf(RealCIMonitor.transform)) continue;
                 if (!string.IsNullOrEmpty(meshText.text) &&
                     (meshText.text.IndexOf("GorillaComputer", StringComparison.OrdinalIgnoreCase) >= 0 ||
                      meshText.text.IndexOf("Gorilla Computer", StringComparison.OrdinalIgnoreCase) >= 0))
@@ -224,7 +237,7 @@ namespace GorillaComputer.Behaviours
             UpdateWallpaper(sprite);
 
             RevealStartup(startup);
-            ApplyLayoutMode(Singleton<Main>.Instance != null && Singleton<Main>.Instance.IsClassicMode);
+            ApplyLayoutMode(Singleton<Main>.Instance != null ? Singleton<Main>.Instance.CurrentTheme : Behaviours.Main.MonitorTheme.MonkeOS);
             RefreshUpdateUI();
 
             enabled = true;
@@ -235,11 +248,11 @@ namespace GorillaComputer.Behaviours
             var main = Singleton<Main>.Instance;
             if (main == null || main.ClassicMonitorPrefab == null) return;
 
-            bool isGtfc = gameObject.scene.name == "GTFC";
+            bool isOverlay = Behaviours.Main.IsOverlayMonitorScene(gameObject.scene.name);
 
             GameObject classic = Instantiate(main.ClassicMonitorPrefab, transform, false);
             classic.name = "ClassicCIMonitor";
-            if (isGtfc)
+            if (isOverlay)
             {
                 classic.transform.localPosition = Vector3.zero;
                 classic.transform.localRotation = Quaternion.identity;
@@ -259,7 +272,7 @@ namespace GorillaComputer.Behaviours
             MeshRenderer logoRenderer = null;
             foreach (var mr in classic.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (isGtfc)
+                if (isOverlay)
                 {
                     mr.enabled = false;
                     continue;
@@ -287,7 +300,7 @@ namespace GorillaComputer.Behaviours
                 mr.materials = newMats;
             }
 
-            if (isGtfc)
+            if (isOverlay)
             {
                 foreach (var col in classic.GetComponentsInChildren<Collider>(true))
                 {
@@ -344,7 +357,7 @@ namespace GorillaComputer.Behaviours
 
                 _classicOutdatedBadge = CreateOutdatedBadge(classicCanvas.transform, utopium, 22f, new Vector2(0.74f, 0.91f), new Vector2(0.97f, 0.97f));
 
-                if (isGtfc && _modernScreen != null && classicCanvasRect != null)
+                if (isOverlay && _modernScreen != null && classicCanvasRect != null)
                 {
                     RectTransform modernRect = _modernScreen.GetComponent<RectTransform>();
                     if (modernRect != null)
@@ -370,7 +383,7 @@ namespace GorillaComputer.Behaviours
                         }
 
                         GameObject backing = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                        backing.name = "GTFC_ClassicBacking";
+                        backing.name = $"{gameObject.scene.name}_ClassicBacking";
                         Destroy(backing.GetComponent<Collider>());
                         backing.transform.position = classicCanvasRect.position + classicCanvasRect.forward * 0.002f;
                         backing.transform.rotation = classicCanvasRect.rotation;
@@ -391,7 +404,7 @@ namespace GorillaComputer.Behaviours
             }
 
             // Spawn flat MonkeOS_CILogoQuad with clean 0..1 UVs and centered bold white CI-only badge
-            if (!isGtfc && logoRenderer != null && classicCanvasRect != null)
+            if (!isOverlay && logoRenderer != null && classicCanvasRect != null)
             {
                 Bounds b = logoRenderer.bounds;
                 Vector3 fwd = classicCanvasRect.forward;
@@ -432,6 +445,184 @@ namespace GorillaComputer.Behaviours
             }
 
             ClassicMonitor = classic;
+        }
+
+        private void InitializeRealCIMonitor()
+        {
+            var main = Singleton<Main>.Instance;
+            if (main == null || main.RealCIMonitorPrefab == null) return;
+
+            bool isOverlay = Behaviours.Main.IsOverlayMonitorScene(gameObject.scene.name);
+
+            GameObject realCi = Instantiate(main.RealCIMonitorPrefab);
+            realCi.name = "RealCIMonitor";
+
+            if (!isOverlay && _terminalScreenRef != null)
+            {
+                realCi.transform.SetParent(_terminalScreenRef, false);
+                realCi.transform.localPosition = new Vector3(-0.0787f, -0.12f, 0.5344f);
+                realCi.transform.localEulerAngles = Vector3.right * 90f;
+                realCi.transform.SetParent(transform, true);
+            }
+            else
+            {
+                realCi.transform.SetParent(transform, false);
+                realCi.transform.localPosition = Vector3.zero;
+                realCi.transform.localRotation = Quaternion.identity;
+                realCi.transform.localScale = Vector3.one;
+            }
+
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Unlit/Color");
+
+            foreach (var mr in realCi.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (isOverlay)
+                {
+                    mr.enabled = false;
+                    continue;
+                }
+
+                var mats = mr.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null) continue;
+                    string sName = m.shader != null ? m.shader.name : "";
+                    if (m.shader == null || sName == "Hidden/InternalErrorShader" || sName == "Standard" || sName.StartsWith("Legacy"))
+                    {
+                        if (urpLit != null)
+                        {
+                            var upgraded = new Material(urpLit);
+                            Texture tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                            Color col = m.HasProperty("_Color") ? m.GetColor("_Color") : new Color(0.12f, 0.12f, 0.12f, 1f);
+                            if (upgraded.HasProperty("_BaseMap") && tex != null) upgraded.SetTexture("_BaseMap", tex);
+                            if (upgraded.HasProperty("_MainTex") && tex != null) upgraded.SetTexture("_MainTex", tex);
+                            if (upgraded.HasProperty("_BaseColor")) upgraded.SetColor("_BaseColor", col);
+                            if (upgraded.HasProperty("_Color")) upgraded.SetColor("_Color", col);
+                            mats[i] = upgraded;
+                            changed = true;
+                        }
+                    }
+                }
+                if (changed) mr.materials = mats;
+            }
+
+            if (isOverlay)
+            {
+                foreach (var col in realCi.GetComponentsInChildren<Collider>(true))
+                {
+                    if (col != null) col.enabled = false;
+                }
+            }
+            else
+            {
+                var mainMon = realCi.transform.Find("Main Monitor");
+                if (mainMon != null && mainMon.GetComponent<GorillaSurfaceOverride>() == null)
+                {
+                    mainMon.gameObject.AddComponent<GorillaSurfaceOverride>();
+                }
+            }
+
+            var canvas = realCi.GetComponentInChildren<Canvas>(true);
+            RectTransform canvasRect = canvas != null ? canvas.GetComponent<RectTransform>() : null;
+            if (canvas != null)
+            {
+                canvas.gameObject.SetActive(true);
+                _realCIRawImage = realCi.transform.Find("Canvas/RawImage")?.GetComponent<RawImage>()
+                    ?? canvas.GetComponentInChildren<RawImage>(true);
+                if (_realCIRawImage != null)
+                {
+                    _realCIRawImage.gameObject.SetActive(true);
+                    if (main.RealCI != null)
+                        _realCIRawImage.color = main.RealCI.BackgroundColor;
+                }
+
+                RealCIText = realCi.transform.Find("Canvas/Text (TMP)")?.GetComponent<TextMeshProUGUI>()
+                    ?? canvas.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (RealCIText != null)
+                {
+                    RealCIText.gameObject.SetActive(true);
+                    var utopium = FindUtopiumFont();
+                    if (utopium != null) RealCIText.font = utopium;
+                    RealCIText.color = Color.white;
+                    RealCIText.richText = true;
+                    RealCIText.alignment = TextAlignmentOptions.TopLeft;
+                    RealCIText.enableWordWrapping = true;
+                    RealCIText.overflowMode = TextOverflowModes.Truncate;
+                    RealCIText.fontSize = 56f;
+                    RealCIText.lineSpacing = 6f;
+                    var textRect = RealCIText.rectTransform;
+                    textRect.anchorMin = new Vector2(0.03f, 0.03f);
+                    textRect.anchorMax = new Vector2(0.97f, 0.97f);
+                    textRect.pivot = new Vector2(0.5f, 0.5f);
+                    textRect.offsetMin = Vector2.zero;
+                    textRect.offsetMax = Vector2.zero;
+                    if (main.RealCI != null)
+                        RealCIText.text = main.RealCI.CurrentText;
+                }
+
+                if (isOverlay && _modernScreen != null && canvasRect != null)
+                {
+                    RectTransform modernRect = _modernScreen.GetComponent<RectTransform>();
+                    if (modernRect != null)
+                    {
+                        canvasRect.SetParent(realCi.transform, false);
+                        canvasRect.position = modernRect.position;
+                        canvasRect.rotation = modernRect.rotation;
+
+                        Vector3[] modernCorners = new Vector3[4];
+                        Vector3[] realCorners = new Vector3[4];
+                        modernRect.GetWorldCorners(modernCorners);
+                        canvasRect.GetWorldCorners(realCorners);
+
+                        float targetW = Vector3.Distance(modernCorners[0], modernCorners[3]);
+                        float targetH = Vector3.Distance(modernCorners[0], modernCorners[1]);
+                        float curW = Vector3.Distance(realCorners[0], realCorners[3]);
+                        float curH = Vector3.Distance(realCorners[0], realCorners[1]);
+
+                        if (curW > 0.0001f && curH > 0.0001f)
+                        {
+                            Vector3 ls = canvasRect.localScale;
+                            canvasRect.localScale = new Vector3(ls.x * (targetW / curW), ls.y * (targetH / curH), ls.z);
+                        }
+
+                        var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+                        GameObject backing = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                        backing.name = $"{gameObject.scene.name}_RealCIBacking";
+                        Destroy(backing.GetComponent<Collider>());
+                        backing.transform.position = canvasRect.position + canvasRect.forward * 0.002f;
+                        backing.transform.rotation = canvasRect.rotation;
+                        backing.transform.localScale = new Vector3(targetW, targetH, 1f);
+                        backing.transform.SetParent(realCi.transform, true);
+
+                        if (unlitShader != null)
+                        {
+                            var jetBlack = new Color(0.015f, 0.015f, 0.018f, 1f);
+                            var backingMat = new Material(unlitShader);
+                            if (backingMat.HasProperty("_Color")) backingMat.SetColor("_Color", jetBlack);
+                            if (backingMat.HasProperty("_BaseColor")) backingMat.SetColor("_BaseColor", jetBlack);
+                            backing.GetComponent<MeshRenderer>().material = backingMat;
+                        }
+                    }
+                }
+            }
+
+            RealCIMonitor = realCi;
+        }
+
+        public void UpdateRealCIScreen(string text, Color? bgColor = null)
+        {
+            if (text != null && RealCIText != null)
+            {
+                RealCIText.text = text;
+            }
+            if (bgColor.HasValue && _realCIRawImage != null)
+            {
+                _realCIRawImage.color = bgColor.Value;
+            }
         }
 
         private static TMP_FontAsset FindUtopiumFont()
@@ -541,14 +732,29 @@ namespace GorillaComputer.Behaviours
 
         public void ApplyLayoutMode(bool classic)
         {
-            bool useClassic = classic && ClassicMonitor != null;
-            if (_modernModel != null) _modernModel.SetActive(!useClassic && gameObject.scene.name != "GTFC");
-            if (_modernScreen != null) _modernScreen.SetActive(!useClassic);
+            ApplyLayoutMode(classic ? Behaviours.Main.MonitorTheme.ClassicCI : Behaviours.Main.MonitorTheme.MonkeOS);
+        }
+
+        public void ApplyLayoutMode(Behaviours.Main.MonitorTheme theme)
+        {
+            bool useClassic = theme == Behaviours.Main.MonitorTheme.ClassicCI && ClassicMonitor != null;
+            bool useRealCI = theme == Behaviours.Main.MonitorTheme.RealCI && RealCIMonitor != null;
+            bool useModern = !useClassic && !useRealCI;
+
+            if (_modernModel != null) _modernModel.SetActive(useModern && !Behaviours.Main.IsOverlayMonitorScene(gameObject.scene.name));
+            if (_modernScreen != null) _modernScreen.SetActive(useModern);
             if (ClassicMonitor != null) ClassicMonitor.SetActive(useClassic);
+            if (RealCIMonitor != null) RealCIMonitor.SetActive(useRealCI);
 
             if (useClassic)
             {
                 RenderClassicScreen();
+            }
+            else if (useRealCI)
+            {
+                var main = Singleton<Main>.Instance;
+                if (main?.RealCI != null)
+                    UpdateRealCIScreen(main.RealCI.CurrentText, main.RealCI.BackgroundColor);
             }
             else if (Singleton<Main>.Instance != null && !Singleton<Main>.Instance.InStartupMenu)
             {
@@ -754,6 +960,12 @@ namespace GorillaComputer.Behaviours
         public void UpdateScreen(string content = null)
         {
             var main = Singleton<Main>.Instance;
+            if (main != null && main.IsRealCIMode)
+            {
+                _lastAutoRefresh = Time.realtimeSinceStartup;
+                main.RealCI?.RefreshActiveMonkeOSScreen(content);
+                return;
+            }
             if (main != null && main.IsClassicMode)
             {
                 _lastAutoRefresh = Time.realtimeSinceStartup;
@@ -809,7 +1021,7 @@ namespace GorillaComputer.Behaviours
             {
                 sb.AppendLine("<align=\"center\">" + bar);
                 sb.AppendLine($"<color=#ed6540>{Constants.Name}</color> - v{Constants.Version}");
-                sb.AppendLine("Classic CI Theme");
+                sb.AppendLine("by <color=#9be68a>Brady</color>");
                 sb.AppendLine(bar + "</align>");
                 sb.AppendLine();
                 if (StartupTimeHeader != null && !string.IsNullOrEmpty(StartupTimeHeader.text))
@@ -836,7 +1048,7 @@ namespace GorillaComputer.Behaviours
 
                 sb.AppendLine("<align=\"center\">" + bar);
                 sb.AppendLine($"<color=#ed6540>{Constants.Name}</color> - v{Constants.Version}");
-                sb.AppendLine("Classic CI Theme");
+                sb.AppendLine("by <color=#9be68a>Brady</color>");
                 sb.AppendLine(bar + "</align>");
 
                 for (int i = start; i < end; i++)
@@ -896,6 +1108,12 @@ namespace GorillaComputer.Behaviours
         public void UpdateNavigation()
         {
             var main = Singleton<Main>.Instance;
+            if (main != null && main.IsRealCIMode)
+            {
+                _lastAutoRefresh = Time.realtimeSinceStartup;
+                main.RealCI?.RefreshActiveMonkeOSScreen(null);
+                return;
+            }
             if (main != null && main.IsClassicMode)
             {
                 RenderClassicScreen();

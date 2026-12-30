@@ -7,27 +7,34 @@ namespace GorillaComputer.Screens
     internal class ThemeScreen : ComputerScreen
     {
         public override string Title => "Theme";
-        public override string Summary => "[1] Classic CI | [2] MonkeOS | [3] Color | [4] Keys\n[5] Wallpaper | [6] Reload | [7] Auto-Lock";
+        public override string Summary => "[1] Legacy CI | [2] MonkeOS | [3] CI | [4] Color\n[5] Keys | [6] Wallpaper | [7] Reload | [8] Auto-Lock";
 
         public override string GetContent()
         {
             var main = Singleton<Main>.Instance;
-            bool isClassic = main != null && main.IsClassicMode;
+            var theme = main != null ? main.CurrentTheme : Main.MonitorTheme.MonkeOS;
+            string activeName = theme switch
+            {
+                Main.MonitorTheme.ClassicCI => "Legacy CI",
+                Main.MonitorTheme.RealCI => "CI",
+                _ => "MonkeOS"
+            };
             StringBuilder sb = new();
 
-            sb.AppendLine($"Active Theme: <color=#9be68a>{(isClassic ? "Classic CI" : "MonkeOS")}</color>");
-            sb.AppendLine($"  [1] Classic CI {(isClassic ? "<color=#9be68a>[ACTIVE]</color>" : "")}");
-            sb.AppendLine($"  [2] MonkeOS {(!isClassic ? "<color=#9be68a>[ACTIVE]</color>" : "")}");
+            sb.AppendLine($"Active Theme: <color=#9be68a>{activeName}</color>");
+            sb.AppendLine($"  [1] Legacy CI {(theme == Main.MonitorTheme.ClassicCI ? "<color=#9be68a>[ACTIVE]</color>" : "")}");
+            sb.AppendLine($"  [2] MonkeOS   {(theme == Main.MonitorTheme.MonkeOS ? "<color=#9be68a>[ACTIVE]</color>" : "")}");
+            sb.AppendLine($"  [3] CI        {(theme == Main.MonitorTheme.RealCI ? "<color=#9be68a>[ACTIVE]</color>" : "")}");
             sb.AppendLine();
 
             if (main != null)
             {
                 string lockState = main.AutoLockEnabled ? "<color=#9be68a>[ON]</color>" : "<color=#FF4444>[OFF]</color>";
-                sb.AppendLine($"  [3] Screen Color: <color=#66CCFF>{main.CurrentScreenColorName}</color>");
-                sb.AppendLine($"  [4] Key Colors:   <color=#66CCFF>{main.CurrentKeyThemeName}</color>");
-                sb.AppendLine($"  [5] Wallpaper:    <color=#66CCFF>{main.CurrentWallpaperName}</color> ({main.CustomWallpaperCount} custom)");
-                sb.AppendLine("  [6] Reload Wallpapers/ folder");
-                sb.AppendLine($"  [7] Auto-Lock (60s): {lockState}");
+                sb.AppendLine($"  [4] Screen Color: <color=#66CCFF>{main.CurrentScreenColorName}</color>");
+                sb.AppendLine($"  [5] Key Colors:   <color=#66CCFF>{main.CurrentKeyThemeName}</color>");
+                sb.AppendLine($"  [6] Wallpaper:    <color=#66CCFF>{main.CurrentWallpaperName}</color> ({main.CustomWallpaperCount} custom)");
+                sb.AppendLine("  [7] Reload Wallpapers/ folder");
+                sb.AppendLine($"  [8] Auto-Lock (60s): {lockState}");
             }
 
             return sb.ToString();
@@ -41,45 +48,49 @@ namespace GorillaComputer.Screens
             switch (key)
             {
                 case KeyBinding.one:
-                    if (!main.IsClassicMode)
-                        main.SetClassicMode(true);
+                    main.SetTheme(Main.MonitorTheme.ClassicCI);
                     UpdateScreen();
                     break;
 
                 case KeyBinding.two:
-                    if (main.IsClassicMode)
-                        main.SetClassicMode(false);
+                    main.SetTheme(Main.MonitorTheme.MonkeOS);
                     UpdateScreen();
                     break;
 
                 case KeyBinding.three:
-                    main.CycleScreenColor();
+                    main.SetTheme(Main.MonitorTheme.RealCI);
                     UpdateScreen();
                     break;
 
                 case KeyBinding.four:
-                    main.CycleKeyTheme();
+                    main.CycleScreenColor();
                     UpdateScreen();
                     break;
 
                 case KeyBinding.five:
-                    main.CycleWallpaper();
+                    main.CycleKeyTheme();
                     UpdateScreen();
                     break;
 
                 case KeyBinding.six:
-                    main.ReloadWallpapers(true);
+                    main.CycleWallpaper();
                     UpdateScreen();
                     break;
 
                 case KeyBinding.seven:
+                    main.ReloadWallpapers(true);
+                    UpdateScreen();
+                    break;
+
+                case KeyBinding.eight:
                     main.ToggleAutoLock();
                     UpdateScreen();
                     break;
 
                 case KeyBinding.enter:
                 case KeyBinding.option1:
-                    main.SetClassicMode(!main.IsClassicMode);
+                    var next = (Main.MonitorTheme)(((int)main.CurrentTheme + 1) % 3);
+                    main.SetTheme(next);
                     UpdateScreen();
                     break;
             }

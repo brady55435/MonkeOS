@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
-
+// miss the old whoistalking mod
 namespace WhoIsTalking
 {
     public class WhoIsTalkingManager : MonoBehaviour

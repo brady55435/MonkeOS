@@ -63,14 +63,27 @@ namespace GorillaComputer.Behaviours
         public AudioClip KeyClickSmall, KeyClickLarge;
         public AudioClip ClassicClickSound;
         public GameObject ClassicMonitorPrefab;
+        public AudioClip RealCIClickSound;
+        public GameObject RealCIMonitorPrefab;
+        public RealCI.RealCIEngine RealCI { get; private set; }
 
-        public bool IsClassicMode { get; private set; }
+        public enum MonitorTheme
+        {
+            MonkeOS = 0,
+            ClassicCI = 1,
+            RealCI = 2
+        }
+
+        public MonitorTheme CurrentTheme { get; private set; }
+        public bool IsClassicMode => CurrentTheme == MonitorTheme.ClassicCI;
+        public bool IsRealCIMode => CurrentTheme == MonitorTheme.RealCI;
         public bool AutoLockEnabled { get; private set; }
         public int ScreenColorIndex { get; private set; }
         public int KeyThemeIndex { get; private set; }
         private float _lastInputTime;
 
         private readonly List<ComputerKey> _allKeys = [];
+        private readonly List<MeshRenderer> _keyboardBases = [];
         private readonly List<(string Name, Sprite Sprite)> _customWallpapers = [];
         private int _wallpaperIndex = 0;
 
@@ -143,7 +156,10 @@ namespace GorillaComputer.Behaviours
 
             enabled = false;
 
-            IsClassicMode = PlayerPrefs.GetInt("MonkeOS_ClassicMode", 0) == 1;
+            if (PlayerPrefs.HasKey("MonkeOS_ThemeMode"))
+                CurrentTheme = (MonitorTheme)Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_ThemeMode", 0), 0, 2);
+            else
+                CurrentTheme = PlayerPrefs.GetInt("MonkeOS_ClassicMode", 0) == 1 ? MonitorTheme.ClassicCI : MonitorTheme.MonkeOS;
             AutoLockEnabled = PlayerPrefs.GetInt("MonkeOS_AutoLock", 0) == 1;
             _lastInputTime = Time.realtimeSinceStartup;
             ScreenColorIndex = Mathf.Clamp(PlayerPrefs.GetInt("MonkeOS_ScreenColor", 0), 0, ScreenColorPresets.Length - 1);
@@ -165,6 +181,8 @@ namespace GorillaComputer.Behaviours
             KeyClickLarge = await AssetLoader.LoadAsset<AudioClip>("ClickLarge");
 
             LoadClassicAssets();
+            LoadRealCIAssets();
+            InitializeRealCIEngine();
 
             var builtinScreens = new List<Type>()
             {
@@ -223,6 +241,7 @@ namespace GorillaComputer.Behaviours
             }
 
             RegisterLegacyComputerInterfaceMods();
+            RealCI?.SyncRegisteredScreens(this);
 
             ComputerScreen.UpdateScreenAction += delegate (ComputerScreen screen, string content)
             {
@@ -262,6 +281,7 @@ namespace GorillaComputer.Behaviours
                 if (bundle == null) return;
                 ClassicMonitorPrefab = bundle.LoadAsset<GameObject>("Monitor");
                 ClassicClickSound = bundle.LoadAsset<AudioClip>("ClickSound");
+                bundle.Unload(false);
             }
             catch (Exception ex)
             {
@@ -281,13 +301,72 @@ namespace GorillaComputer.Behaviours
             }
         }
 
+        private void LoadRealCIAssets()
+        {
+            try
+            {
+                using var stream = GetType().Assembly.GetManifestResourceStream("GorillaComputer.Content.cibundle");
+                if (stream == null) return;
+                using var ms = new System.IO.MemoryStream();
+                stream.CopyTo(ms);
+                var bundle = AssetBundle.LoadFromMemory(ms.ToArray());
+                if (bundle == null) return;
+                RealCIMonitorPrefab = bundle.LoadAsset<GameObject>("Classic Monitor");
+                RealCIClickSound = bundle.LoadAsset<AudioClip>("ClickSound");
+                bundle.Unload(false);
+                Logging.Info($"Loaded CI bundle: prefab={RealCIMonitorPrefab != null}, click={RealCIClickSound != null}");
+            }
+            catch (Exception ex)
+            {
+                Logging.Error($"Failed loading CI cibundle: {ex.Message}");
+            }
+        }
+
+        private void InitializeRealCIEngine()
+        {
+            try
+            {
+                RealCI = new RealCI.RealCIEngine();
+                RealCI.OnTextChanged += text =>
+                {
+                    foreach (var comp in ComputerStack)
+                    {
+                        if (comp != null) comp.UpdateRealCIScreen(text, null);
+                    }
+                };
+                RealCI.OnBackgroundChanged += color =>
+                {
+                    foreach (var comp in ComputerStack)
+                    {
+                        if (comp != null) comp.UpdateRealCIScreen(null, color);
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                Logging.Error($"Failed initializing RealCIEngine: {ex.Message}");
+            }
+        }
+
         public void SetClassicMode(bool classic)
         {
-            IsClassicMode = classic;
-            PlayerPrefs.SetInt("MonkeOS_ClassicMode", classic ? 1 : 0);
+            SetTheme(classic ? MonitorTheme.ClassicCI : MonitorTheme.MonkeOS);
+        }
+
+        public void SetTheme(MonitorTheme theme)
+        {
+            if (theme == MonitorTheme.RealCI && RealCIMonitorPrefab == null)
+            {
+                Logging.Warning("Cannot switch to CI theme because RealCIMonitorPrefab is null.");
+                return;
+            }
+
+            CurrentTheme = theme;
+            PlayerPrefs.SetInt("MonkeOS_ThemeMode", (int)theme);
+            PlayerPrefs.SetInt("MonkeOS_ClassicMode", theme == MonitorTheme.ClassicCI ? 1 : 0);
             PlayerPrefs.Save();
 
-            if (classic && ActiveScreen != null)
+            if (theme == MonitorTheme.ClassicCI && ActiveScreen != null)
             {
                 ClassicState = ClassicMenuState.ActiveView;
             }
@@ -302,10 +381,11 @@ namespace GorillaComputer.Behaviours
             {
                 if (comp != null)
                 {
-                    comp.ApplyLayoutMode(IsClassicMode);
+                    comp.ApplyLayoutMode(CurrentTheme);
                     comp.ApplyAppearance(Wallpaper, presetColor, useSolidModernColor);
                 }
             }
+            ApplyKeyThemeToAll();
         }
 
         public void ToggleAutoLock()
@@ -334,9 +414,37 @@ namespace GorillaComputer.Behaviours
 
         private void ApplyKeyThemeToAll()
         {
-            var preset = KeyThemePresets[KeyThemeIndex % KeyThemePresets.Length];
-            Color delColor = ColorUtility.TryParseHtmlString(preset.DeleteHex, out var d) ? d : new Color(0.529f, 0.529f, 0.878f, 1f);
-            Color arrColor = ColorUtility.TryParseHtmlString(preset.ArrowHex, out var a) ? a : new Color(0.671f, 0.859f, 0.671f, 1f);
+            bool ciTheme = IsRealCIMode;
+            Color baseColor = ciTheme ? new Color(0.11f, 0.11f, 0.13f, 1f) : new Color(0.015f, 0.015f, 0.018f, 1f);
+            for (int i = _keyboardBases.Count - 1; i >= 0; i--)
+            {
+                var mr = _keyboardBases[i];
+                if (mr == null)
+                {
+                    _keyboardBases.RemoveAt(i);
+                    continue;
+                }
+                var mat = mr.material;
+                if (mat != null)
+                {
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+                }
+            }
+
+            Color delColor;
+            Color arrColor;
+            if (ciTheme)
+            {
+                delColor = new Color(0.529f, 0.529f, 0.878f, 1f);
+                arrColor = new Color(0.671f, 0.859f, 0.671f, 1f);
+            }
+            else
+            {
+                var preset = KeyThemePresets[KeyThemeIndex % KeyThemePresets.Length];
+                delColor = ColorUtility.TryParseHtmlString(preset.DeleteHex, out var d) ? d : new Color(0.529f, 0.529f, 0.878f, 1f);
+                arrColor = ColorUtility.TryParseHtmlString(preset.ArrowHex, out var a) ? a : new Color(0.671f, 0.859f, 0.671f, 1f);
+            }
 
             for (int i = _allKeys.Count - 1; i >= 0; i--)
             {
@@ -348,6 +456,16 @@ namespace GorillaComputer.Behaviours
                 }
                 if (k.Binding == KeyBinding.delete) k.SetKeyColor(delColor);
                 else if (k.Binding == KeyBinding.up || k.Binding == KeyBinding.down) k.SetKeyColor(arrColor);
+                else if (k.Binding == KeyBinding.option3 || k.Binding == KeyBinding.option4)
+                {
+                    if (ciTheme) k.SetKeyColor(delColor);
+                    else k.ResetKeyColor();
+                }
+                else if (k.Binding == KeyBinding.option1 || k.Binding == KeyBinding.option2)
+                {
+                    if (ciTheme) k.SetKeyColor(arrColor);
+                    else k.ResetKeyColor();
+                }
             }
         }
 
@@ -478,6 +596,7 @@ namespace GorillaComputer.Behaviours
             if (WasKeyPressed(KeyCode.Escape, Key.Escape))
             {
                 if (IsClassicMode) HandleClassicBack();
+                else if (IsRealCIMode) RealCI?.ViewController?.ReturnToMainMenu();
                 return;
             }
             if (WasKeyPressed(KeyCode.Return, Key.Enter) || WasKeyPressed(KeyCode.KeypadEnter, Key.NumpadEnter)) InitiateBindingAction(KeyBinding.enter);
@@ -541,6 +660,7 @@ namespace GorillaComputer.Behaviours
             }
 
             ScreenRegistry.Add(newScreen);
+            RealCI?.SyncRegisteredScreens(this);
         }
 
         public void SwitchScreen(int index)
@@ -571,7 +691,9 @@ namespace GorillaComputer.Behaviours
         public void PressButton(ComputerKey key, bool isLeftHand)
         {
             var handPlayer = isLeftHand ? GorillaTagger.Instance.offlineVRRig.leftHandPlayer : GorillaTagger.Instance.offlineVRRig.rightHandPlayer;
-            AudioClip clip = (IsClassicMode && ClassicClickSound != null) ? ClassicClickSound : key.ClickSound;
+            AudioClip clip = IsRealCIMode && RealCIClickSound != null
+                ? RealCIClickSound
+                : (IsClassicMode && ClassicClickSound != null ? ClassicClickSound : key.ClickSound);
             if (clip != null) handPlayer.PlayOneShot(clip, 0.8f);
 
             InitiateBindingAction(key.Binding);
@@ -626,6 +748,12 @@ namespace GorillaComputer.Behaviours
                 computer.UpdateScreen();
                 computer.UpdateNavigation();
 
+                return;
+            }
+
+            if (IsRealCIMode && RealCI != null)
+            {
+                RealCI.ProcessKey(binding);
                 return;
             }
 
@@ -794,13 +922,13 @@ namespace GorillaComputer.Behaviours
             {
                 transform.localPosition = new Vector3(-0.0345f, -0.109f, 0.205f);
                 transform.localEulerAngles = new Vector3(270f, 180f, 0f);
-                transform.localScale = terminal.gameObject.scene.name == "GTFC"
+                transform.localScale = IsOverlayMonitorScene(terminal.gameObject.scene.name)
                     ? Vector3.one * 0.57f
                     : Vector3.one * 0.63f;
             }
             transform.SetParent(terminal.transform);
 
-            if (terminal.gameObject.scene.name == "GTFC")
+            if (IsOverlayMonitorScene(terminal.gameObject.scene.name))
             {
                 var modelObj = transform.Find("Model");
                 if (modelObj != null) modelObj.gameObject.SetActive(false);
@@ -828,7 +956,7 @@ namespace GorillaComputer.Behaviours
                     Vector3 targetPos = textPlane.ClosestPointOnPlane(meshCenter) - refText.forward * 0.005f;
 
                     transform.position += (targetPos - screenObj.position);
-                    Logging.Info($"Aligned GTFC Screen to vanilla text plane: pos={targetPos}, rot={refText.eulerAngles}");
+                    Logging.Info($"Aligned {terminal.gameObject.scene.name} Screen to vanilla text plane: pos={targetPos}, rot={refText.eulerAngles}");
                 }
             }
 
@@ -893,7 +1021,7 @@ namespace GorillaComputer.Behaviours
                     CreateStumpBoardBackings(searchRoot, monitor.transform);
                 }
             }
-            else if (terminal.gameObject.scene.IsValid() && terminal.gameObject.scene.name != "GorillaTag")
+            else if (terminal.gameObject.scene.IsValid() && terminal.gameObject.scene.name != "GorillaTag" && !IsOverlayMonitorScene(terminal.gameObject.scene.name))
             {
                 Vector3 monitorWorldPos = computerTerminalScreen.position;
                 GameObject bestNamedMatch = null;
@@ -983,6 +1111,7 @@ namespace GorillaComputer.Behaviours
             Logging.Info($"Monitor placed at world pos={transform.position}, rot={transform.eulerAngles}, scale={transform.lossyScale}, active={monitor.activeInHierarchy} (ref={computerTerminalScreen.name} pos={computerTerminalScreen.position})");
 
             Computer component = monitor.AddComponent<Computer>();
+            component.SetTerminalScreenRef(computerTerminalScreen);
 
             ComputerStack.Push(component); // PUSH!
 
@@ -1310,14 +1439,16 @@ namespace GorillaComputer.Behaviours
                 kbBase.transform.localScale = new Vector3(size.x + 0.08f, 0.04f, size.z + 0.08f);
             }
 
-            var jetBlack = new Color(0.015f, 0.015f, 0.018f, 1f);
+            var baseColor = IsRealCIMode ? new Color(0.11f, 0.11f, 0.13f, 1f) : new Color(0.015f, 0.015f, 0.018f, 1f);
             var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
             var baseMat = new Material(unlitShader);
             if (baseMat.HasProperty("_MainTex")) baseMat.SetTexture("_MainTex", null);
             if (baseMat.HasProperty("_BaseMap")) baseMat.SetTexture("_BaseMap", null);
-            if (baseMat.HasProperty("_Color")) baseMat.SetColor("_Color", jetBlack);
-            if (baseMat.HasProperty("_BaseColor")) baseMat.SetColor("_BaseColor", jetBlack);
-            kbBase.GetComponent<MeshRenderer>().material = baseMat;
+            if (baseMat.HasProperty("_Color")) baseMat.SetColor("_Color", baseColor);
+            if (baseMat.HasProperty("_BaseColor")) baseMat.SetColor("_BaseColor", baseColor);
+            var baseMr = kbBase.GetComponent<MeshRenderer>();
+            baseMr.material = baseMat;
+            _keyboardBases.Add(baseMr);
 
             Logging.Info($"Created black keyboard base at localPos={kbBase.transform.localPosition}, localScale={kbBase.transform.localScale}");
         }
@@ -1361,6 +1492,14 @@ namespace GorillaComputer.Behaviours
                 {
                     key.SetKeyColor(greenArrow);
                 }
+                else if (IsRealCIMode && (key.Binding == KeyBinding.option3 || key.Binding == KeyBinding.option4))
+                {
+                    key.SetKeyColor(purpleDelete);
+                }
+                else if (IsRealCIMode && (key.Binding == KeyBinding.option1 || key.Binding == KeyBinding.option2))
+                {
+                    key.SetKeyColor(greenArrow);
+                }
             }
         }
 
@@ -1390,6 +1529,12 @@ namespace GorillaComputer.Behaviours
         {
             computer = ActiveComputer;
             return computer;
+        }
+
+        public static bool IsOverlayMonitorScene(string sceneName)
+        {
+            return string.Equals(sceneName, "GTFC", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(sceneName, "Cave", StringComparison.OrdinalIgnoreCase);
         }
 
         public static void QueueTerminal(GorillaComputerTerminal terminal)

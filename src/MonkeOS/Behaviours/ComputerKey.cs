@@ -27,6 +27,7 @@ namespace GorillaComputer.Behaviours
         private BoxCollider Collider => GetComponent<BoxCollider>();
 
         private readonly List<MeshRenderer> _keyRenderers = [];
+        private readonly List<Material> _originalMaterials = [];
         private Material _unpressedMaterial;
         private Material _pressedMaterial;
 
@@ -47,6 +48,7 @@ namespace GorillaComputer.Behaviours
                 if (mr == null) continue;
                 if (mr.GetComponent<TMP_Text>() != null || mr.GetComponent<TextMesh>() != null) continue;
                 _keyRenderers.Add(mr);
+                _originalMaterials.Add(mr.sharedMaterial);
             }
         }
 
@@ -95,6 +97,22 @@ namespace GorillaComputer.Behaviours
             _unpressedMaterial = CreateSolidKeyMaterial(_baseColor);
             _pressedMaterial = CreateSolidKeyMaterial(_pressedColor);
             ApplyMaterial(_unpressedMaterial);
+        }
+
+        public void ResetKeyColor()
+        {
+            CacheKeyRenderers();
+            _unpressedMaterial = null;
+            _pressedMaterial = null;
+            _baseColor = Color.white;
+            _pressedColor = new Color(0.715f, 0.7f, 0.7f);
+            for (int i = 0; i < _keyRenderers.Count; i++)
+            {
+                if (_keyRenderers[i] != null && i < _originalMaterials.Count && _originalMaterials[i] != null)
+                {
+                    _keyRenderers[i].sharedMaterial = _originalMaterials[i];
+                }
+            }
         }
 
         public void Awake()
