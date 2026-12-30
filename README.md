@@ -41,8 +41,6 @@ dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="C:\Program Files
 
 **I've created a [template](https://github.com/brady55435/WhoisTalking) showing how to properly create a page but if ur lazy heres a quick run down**
 
-## For Developers
-
 For more advanced examples, check out the [built-in MonkeOS screens](https://github.com/brady55435/MonkeOS/tree/main/src/MonkeOS/Screens).
 
 To add your own commands (when using the **CI** theme), check out [Toni Macaroni's ComputerInterface guide](https://github.com/ToniMacaroni/ComputerInterface#adding-your-own-commands).
