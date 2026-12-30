@@ -39,6 +39,8 @@ dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="C:\Program Files
 
 ## Adding a Custom Screen
 
+**I've created a [template](https://github.com/brady55435/WhoisTalking) showing how to properly create a page but if ur lazy heres a quick run down**
+
 ```csharp
 using GorillaComputer.Behaviours;
 using GorillaComputer.Models;
