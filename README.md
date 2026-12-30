@@ -41,29 +41,88 @@ dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="C:\Program Files
 
 **I've created a [template](https://github.com/brady55435/WhoisTalking) showing how to properly create a page but if ur lazy heres a quick run down**
 
+## For Developers
+
+For more advanced examples, check out the built-in MonkeOS screens here:  
+https://github.com/brady55435/MonkeOS/tree/main/src/MonkeOS/Screens
+
+### Adding Screens
+
+MonkeOS works with **Screens**, which are classes that inherit from `ComputerScreen` (a `MonoBehaviour`). Discovery, instantiation, and menu registration are all handled automatically by MonkeOS. 
+
+Screens define their sidebar/menu name with `Title`, their footer text with `Summary`, and their display text by overriding `GetContent()`. You can handle key presses by overriding `ProcessScreen(KeyBinding key)`, and refresh the monitor anytime by calling `UpdateScreen()`.
+
+An example screen may look like this:
+
 ```csharp
 using GorillaComputer.Behaviours;
 using GorillaComputer.Models;
+using System.Text;
 
-[assembly: ComputerScannable]
-
-namespace MyMod
+namespace MonkeMod
 {
     [ComputerCustomScreen]
-    public class MyCustomScreen : ComputerScreen
+    public class MyModScreen : ComputerScreen
     {
-        public override string Title => "My Mod";
-        public override string Summary => "[ENTER] Toggle | [OPT 1] Reset";
+        private bool _enabled = true;
 
-        private bool _enabled;
+        // Shown in the MonkeOS sidebar and CI menu
+        public override string Title => "MonkeMod";
 
-        public override string GetContent() =>
-            $"Status: {(_enabled ? "<color=green>ON</color>" : "<color=red>OFF</color>")}";
+        // Shown in the footer/summary bar when your screen is open
+        public override string Summary => "[1] Toggle Feature";
 
+        // Returns the rich-text content rendered on the monitor
+        public override string GetContent()
+        {
+            StringBuilder sb = new();
+            string status = _enabled ? "<color=#9be68a>[ON]</color>" : "<color=#FF4444>[OFF]</color>";
+
+            sb.AppendLine("<color=#ed6540>MonkeMod Settings</color>").AppendLine();
+            sb.AppendLine($"  [1] Feature: {status}");
+            return sb.ToString();
+        }
+
+        // Called whenever the user opens your screen
+        public override void OnScreenShow()
+        {
+            UpdateScreen();
+        }
+
+        // Called whenever the user presses a key while your screen is active
         public override void ProcessScreen(KeyBinding key)
         {
-            if (key == KeyBinding.enter) { _enabled = !_enabled; UpdateScreen(); }
-            else if (key == KeyBinding.option1) { _enabled = false; UpdateScreen(); }
+            if (key == KeyBinding.one)
+            {
+                _enabled = !_enabled;
+                // Call UpdateScreen() to re-render GetContent() on the monitor
+                UpdateScreen();
+            }
+        }
+    }
+}
+```
+
+### Get MonkeOS to scan for Your Mod
+
+To tell MonkeOS to scan your mod for `[ComputerCustomScreen]` classes, add `[assembly: ComputerScannable]` to your `Plugin.cs` and reference `MonkeOS.dll` in your `.csproj`:
+
+```csharp
+using BepInEx;
+using GorillaComputer.Models;
+
+// Tells MonkeOS to scan this assembly for [ComputerCustomScreen] classes
+[assembly: ComputerScannable]
+
+namespace MonkeMod
+{
+    [BepInPlugin("com.Brady.MonkeMod", "MonkeMod", "1.0.0")]
+    [BepInDependency("com.brady.monkeos", BepInDependency.DependencyFlags.SoftDependency)]
+    public class Plugin : BaseUnityPlugin
+    {
+        private void Awake()
+        {
+            // Your mod initialization here
         }
     }
 }
@@ -71,15 +130,14 @@ namespace MyMod
 
 ## Credits & License
 
-Licensed under [GPL-3.0](LICENSE). See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for upstream notices.
+Licensed under [GPL-3.0](LICENSE). See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 
 
-- [developer9998 (dev)](https://github.com/developer9998/GorillaComputer) (GorillaComputer base & terminalbundle, GorillaShirts inspiration)
-- [Toni Macaroni](https://github.com/ToniMacaroni/ComputerInterface) (ComputerInterface monitor asset & Classic CI inspiration)
+- [developer9998 (dev)](https://github.com/developer9998/GorillaComputer) (GorillaComputer base & asset, GorillaShirts inspiration)
+- [Toni Macaroni](https://github.com/ToniMacaroni/ComputerInterface) (ComputerInterface monitor asset & Classic CI base)
 - [GorillaTagModdingHub](https://github.com/GorillaTagModdingHub/GorillaLibrary) (GorillaLibrary & Wardrobe API)
 - [wryser](https://github.com/wryser/CustomCosmetics) (CustomCosmetics descriptor format)
-- [Shadee-s3](https://github.com/Shadee-s3/ChillinzTagz) (ChillinzTagz nametag inspiration)
 - [MonkeForge](https://monkeforge.org) (mod catalog API)
 
 ---
 
-This product is not affiliated with Gorilla Tag or Another Axiom LLC and is not endorsed or otherwise sponsored by Another Axiom LLC. Portions of the materials contained herein are property of Another Axiom LLC. (c) 2021 Another Axiom LLC.
+This product is not affiliated with Gorilla Tag or Another Axiom LLC and is not endorsed or otherwise sponsored by Another Axiom LLC. Portions of the materials contained herein are property of Another Axiom LLC. (c) 2026 Another Axiom LLC.
