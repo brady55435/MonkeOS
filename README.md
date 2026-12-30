@@ -43,8 +43,10 @@ dotnet build src/MonkeOS/MonkeOS.csproj -c Release -p:GamePath="C:\Program Files
 
 ## For Developers
 
-For more advanced examples, check out the built-in MonkeOS screens here:  
+**For more advanced examples, check out the built-in MonkeOS screens here:**
 https://github.com/brady55435/MonkeOS/tree/main/src/MonkeOS/Screens
+**And To add Your own commands check out Toni Macaroni's page:**
+https://github.com/ToniMacaroni/ComputerInterface#adding-your-own-commands
 
 ### Adding Screens
 
