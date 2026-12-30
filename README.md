@@ -1,7 +1,7 @@
 <img width="1911" height="1021" alt="Screenshot 2026-12-19 140829" src="https://github.com/user-attachments/assets/e8e55142-ef1d-48df-badf-371ca761cdad" />
 <img width="1919" height="923" alt="Screenshot 2026-12-19 140748" src="https://github.com/user-attachments/assets/2aa195b5-f519-4127-a54b-140e81bb857a" />
 
-# MonkeOS v2.2.10
+# MonkeOS v3
 
 A Gorilla Tag PCVR computer mod built on [GorillaLibrary](https://github.com/GorillaTagModdingHub/GorillaLibrary). Lets you switch between the modern MonkeOS screen and Classic CI, browse MonkeForge in-game, use custom cosmetics and shirts, and customize nametags.
 
