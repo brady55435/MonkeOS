@@ -32,7 +32,9 @@ namespace GorillaComputer.Behaviours
         private bool _initialized;
 
         public override string Title => _entryName;
-        public override string Summary => "[UP/DOWN/0-9/A-Z] Input | [ENTER] Select | [OPT 1-3] Actions";
+        public override string Summary => Main.Instance != null && Main.Instance.IsClassicMode
+            ? "[UP/DOWN] Navigate | [A/D] Left/Right | [ENTER] Select | [DEL] Back"
+            : "[W/S] Up/Down | [A/D] Left/Right | [ENTER] Select | [OPT 1-3] Actions";
 
         internal static void DiscoverAndRegister(Main main)
         {
@@ -386,6 +388,7 @@ namespace GorillaComputer.Behaviours
 
         private static bool TryMapKeyToEnum(KeyBinding key, Type enumType, out object enumValue)
         {
+            bool classicMode = Main.Instance != null && Main.Instance.IsClassicMode;
             string[] candidates = key switch
             {
                 KeyBinding.zero => ["NUM0", "0", "Zero"],
@@ -398,6 +401,10 @@ namespace GorillaComputer.Behaviours
                 KeyBinding.seven => ["NUM7", "7", "Seven"],
                 KeyBinding.eight => ["NUM8", "8", "Eight"],
                 KeyBinding.nine => ["NUM9", "9", "Nine"],
+                KeyBinding.W when !classicMode => ["Up", "W"],
+                KeyBinding.S when !classicMode => ["Down", "S"],
+                KeyBinding.A => ["Left", "A"],
+                KeyBinding.D => ["Right", "D"],
                 KeyBinding.up => ["Up"],
                 KeyBinding.down => ["Down"],
                 KeyBinding.enter => ["Enter"],
