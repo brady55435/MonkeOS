@@ -1,7 +1,7 @@
 using System.Text;
 using ComputerInterface.Enumerations;
 using UnityEngine;
-
+//so many things I gotta fix 
 namespace ComputerInterface.Behaviors.UI
 {
     public class UIPageHandler
