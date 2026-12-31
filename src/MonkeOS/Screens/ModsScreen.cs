@@ -15,7 +15,7 @@ namespace GorillaComputer.Screens
         public override string Title => "Mods";
         public override string Summary => "Use [W/S] to navigate mods\nPress [ENTER] to toggle mod";
 
-        private List<PluginInfo> _plugins;
+        private List<PluginInfo> _plugins = [];
 
         private const int pageCapacity = 10;
 
@@ -25,18 +25,19 @@ namespace GorillaComputer.Screens
         {
             var plugins = Chainloader.PluginInfos.Values.Where(pluginInfo =>
             {
+                if (pluginInfo?.Instance == null) return false;
                 var methods = AccessTools.GetMethodNames(pluginInfo.Instance);
                 return methods.Contains("OnEnable") && methods.Contains("OnDisable");
             });
 
-            _plugins = plugins != null && plugins.Any() ? plugins.ToList() : null;
+            _plugins = plugins?.ToList() ?? [];
         }
 
         public override string GetContent()
         {
             StringBuilder str = new();
 
-            if (!_plugins.Any())
+            if (_plugins == null || !_plugins.Any())
             {
                 str.AppendLine("Please install at least one mod that uses toggleable functionality.");
 
@@ -66,7 +67,7 @@ namespace GorillaComputer.Screens
             switch (key)
             {
                 case KeyBinding.W:
-                    if (_plugins.Any() && pageIndex > 0)
+                    if (_plugins != null && _plugins.Any() && pageIndex > 0)
                     {
                         pageIndex--;
                         UpdateScreen();
@@ -74,7 +75,7 @@ namespace GorillaComputer.Screens
 
                     break;
                 case KeyBinding.S:
-                    if (_plugins.Any() && pageIndex < _plugins.Count - 1)
+                    if (_plugins != null && _plugins.Any() && pageIndex < _plugins.Count - 1)
                     {
                         pageIndex++;
                         UpdateScreen();
@@ -82,7 +83,7 @@ namespace GorillaComputer.Screens
 
                     break;
                 case KeyBinding.enter:
-                    if (_plugins.Any())
+                    if (_plugins != null && _plugins.Any())
                     {
                         _plugins.ElementAt(pageIndex).Instance.enabled ^= true;
                         UpdateScreen();
