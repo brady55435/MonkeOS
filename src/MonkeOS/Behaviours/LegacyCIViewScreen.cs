@@ -155,8 +155,9 @@ namespace GorillaComputer.Behaviours
             }
             catch (Exception ex)
             {
-                Logging.Error($"[LegacyCIViewScreen] Failed initializing {_viewType.FullName}: {ex.Message}");
-                _cachedText = $"<color=red>Failed to load {_entryName}: {ex.Message}</color>";
+                Exception rootEx = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                Logging.Error($"[LegacyCIViewScreen] Failed initializing {_viewType.FullName}: {rootEx}");
+                _cachedText = $"<color=red>Failed to load {_entryName}: {rootEx.Message}</color>";
             }
         }
 
@@ -329,8 +330,9 @@ namespace GorillaComputer.Behaviours
             }
             catch (Exception ex)
             {
-                Logging.Error($"[LegacyCIViewScreen] OnScreenShow error in {_entryName}: {ex.Message}");
-                _cachedText = $"<color=red>Error in {_entryName}: {ex.Message}</color>";
+                Exception rootEx = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                Logging.Error($"[LegacyCIViewScreen] OnScreenShow error in {_entryName}: {rootEx}");
+                _cachedText = $"<color=red>Error in {_entryName}: {rootEx.Message}</color>";
             }
         }
 
@@ -361,8 +363,9 @@ namespace GorillaComputer.Behaviours
             }
             catch (Exception ex)
             {
-                Logging.Error($"[LegacyCIViewScreen] Key {key} error in {_entryName}: {ex.Message}");
-                _cachedText = $"<color=red>Error: {ex.Message}</color>";
+                Exception rootEx = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                Logging.Error($"[LegacyCIViewScreen] Key {key} error in {_entryName}: {rootEx}");
+                _cachedText = $"<color=red>Error: {rootEx.Message}</color>";
                 UpdateScreen(_cachedText);
             }
         }

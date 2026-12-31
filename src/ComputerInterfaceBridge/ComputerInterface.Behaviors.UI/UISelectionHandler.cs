@@ -13,6 +13,10 @@ namespace ComputerInterface.Behaviors.UI
 
         public int MaximumIndex { get; set; }
 
+        public int MinIndex { get => MinimumIndex; set => MinimumIndex = value; }
+
+        public int MaxIndex { get => MaximumIndex; set => MaximumIndex = value; }
+
         private readonly EKeyboardButton _upButton;
         private readonly EKeyboardButton _downButton;
         private readonly EKeyboardButton _selectButton;

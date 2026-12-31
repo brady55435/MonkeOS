@@ -10,6 +10,8 @@ namespace ComputerInterface.Behaviors.UI
 
         public int MaximumPage { get; protected set; }
 
+        public int MaxPage { get => MaximumPage; protected set => MaximumPage = value; }
+
         public int EntriesPerPage { get; set; }
 
         public int ItemsOnScreen { get; protected set; }
