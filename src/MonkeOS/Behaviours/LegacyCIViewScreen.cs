@@ -62,7 +62,7 @@ namespace GorillaComputer.Behaviours
                 {
                     if (asm == null || asm == selfAsm || asm.IsDynamic) continue;
                     string asmName = asm.GetName().Name ?? "";
-                    if (asmName == "ComputerInterface" || asmName == "CustomCosmetics" ||
+                    if (asmName == "ComputerInterface" || asmName == "ComputerInterface.BepInEx" || asmName == "CustomCosmetics" ||
                         asmName.StartsWith("System") || asmName.StartsWith("Microsoft") ||
                         asmName.StartsWith("Unity") || asmName.StartsWith("Mono") ||
                         asmName.StartsWith("BepInEx") || asmName.StartsWith("0Harmony") ||
@@ -202,6 +202,7 @@ namespace GorillaComputer.Behaviours
             if (_activeViewType != null && _activeViewType != targetType)
             {
                 targetType.GetProperty("CallerViewType", flags)?.SetValue(instance, _activeViewType);
+                targetType.GetProperty("CallerComputerView", flags)?.SetValue(instance, _activeViewType);
             }
 
             _activeViewType = targetType;
@@ -404,6 +405,7 @@ namespace GorillaComputer.Behaviours
                 KeyBinding.option1 => ["Option1"],
                 KeyBinding.option2 => ["Option2"],
                 KeyBinding.option3 => ["Option3"],
+                KeyBinding.option4 => ["Option4"],
                 _ => [key.ToString()]
             };
 
