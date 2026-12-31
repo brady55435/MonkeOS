@@ -7,7 +7,7 @@ public static class StringBuilderEx
 {
 	public static StringBuilder AppendClr(this StringBuilder str, string text, string color)
 	{
-		return str.BeginColor(color).Append(text).EndColor();
+		return EndColor(BeginColor(str, color).Append(text));
 	}
 
 	public static StringBuilder BeginColor(this StringBuilder str, string color)
@@ -21,7 +21,7 @@ public static class StringBuilderEx
 
 	public static StringBuilder BeginColor(this StringBuilder str, Color color)
 	{
-		return str.BeginColor(ColorUtility.ToHtmlStringRGB(color));
+		return BeginColor(str, ColorUtility.ToHtmlStringRGB(color));
 	}
 
 	public static StringBuilder EndColor(this StringBuilder str)
@@ -41,7 +41,7 @@ public static class StringBuilderEx
 
 	public static StringBuilder BeginCenter(this StringBuilder str)
 	{
-		return str.BeginAlign("center");
+		return BeginAlign(str, "center");
 	}
 
 	public static StringBuilder Repeat(this StringBuilder str, string toRepeat, int repeatNum)
@@ -55,7 +55,7 @@ public static class StringBuilderEx
 
 	public static StringBuilder AppendLines(this StringBuilder str, int numOfLines)
 	{
-		str.Repeat("\n", numOfLines);
+		Repeat(str, "\n", numOfLines);
 		return str;
 	}
 
@@ -73,7 +73,7 @@ public static class StringBuilderEx
 
 	public static StringBuilder AppendMono(this StringBuilder str, string text, int spacing = 58)
 	{
-		str.BeginMono(spacing).Append(text).EndMono();
+		EndMono(BeginMono(str, spacing).Append(text));
 		return str;
 	}
 
@@ -97,17 +97,17 @@ public static class StringBuilderEx
 
 	public static StringBuilder MakeBar(this StringBuilder str, char chr, int length, float offset, string color = null)
 	{
-		str.BeginVOffset(offset);
+		BeginVOffset(str, offset);
 		if (color != null)
 		{
-			str.BeginColor(color);
+			BeginColor(str, color);
 		}
-		str.Repeat(chr.ToString(), length);
+		Repeat(str, chr.ToString(), length);
 		if (color != null)
 		{
-			str.EndColor();
+			EndColor(str);
 		}
-		str.EndVOffset();
+		EndVOffset(str);
 		return str;
 	}
 
